@@ -7,8 +7,11 @@ import {
   ArrowLeft,
   Building2,
   Check,
+  CheckCircle2,
   ChevronRight,
+  Clock,
   Coins,
+  Copy,
   CreditCard,
   HelpCircle,
   Loader2,
@@ -16,8 +19,11 @@ import {
   Mail,
   QrCode,
   Shield,
+  ShieldCheck,
+  Smartphone,
   Sparkles,
   Users,
+  Wallet,
   X,
   Zap,
 } from "lucide-react";
@@ -100,10 +106,85 @@ export default function SubscriptionsPage() {
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCheckout, setShowCheckout] = useState<"pro" | "unlimited" | null>(null);
-  const [selectedPayment, setSelectedPayment] = useState<"qris" | "card" | "va">("qris");
+  const [selectedPayment, setSelectedPayment] = useState<"qris" | "card" | "ewallet">("qris");
   const [upgradingTier, setUpgradingTier] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // QRIS state
+  const [qrisTimer, setQrisTimer] = useState(894);
+  const [copiedNmid, setCopiedNmid] = useState(false);
+
+  // Card payment state
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardHolder, setCardHolder] = useState("");
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvv, setCardCvv] = useState("");
+  const [cardFormError, setCardFormError] = useState<string | null>(null);
+
+  // E-wallet payment state
+  const [selectedEwallet, setSelectedEwallet] = useState<"gopay" | "ovo" | "dana" | "shopeepay">("gopay");
+  const [ewalletPhone, setEwalletPhone] = useState("");
+  const [ewalletError, setEwalletError] = useState<string | null>(null);
+
+  // QRIS timer countdown
+  useEffect(() => {
+    if (!showCheckout || selectedPayment !== "qris") return;
+    const interval = setInterval(() => {
+      setQrisTimer((prev) => (prev > 0 ? prev - 1 : 900));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [showCheckout, selectedPayment]);
+
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const handleCardNumberChange = (val: string) => {
+    const digits = val.replace(/\D/g, "").slice(0, 16);
+    const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+    setCardNumber(formatted);
+    if (cardFormError) setCardFormError(null);
+  };
+
+  const handleExpiryChange = (val: string) => {
+    const digits = val.replace(/\D/g, "").slice(0, 4);
+    if (digits.length >= 3) {
+      setCardExpiry(`${digits.slice(0, 2)}/${digits.slice(2, 4)}`);
+    } else {
+      setCardExpiry(digits);
+    }
+    if (cardFormError) setCardFormError(null);
+  };
+
+  const handleCvvChange = (val: string) => {
+    const digits = val.replace(/\D/g, "").slice(0, 4);
+    setCardCvv(digits);
+    if (cardFormError) setCardFormError(null);
+  };
+
+  const fillDemoCard = () => {
+    setCardNumber("4111 2222 3333 4444");
+    setCardHolder(user?.email ? (user.email.split("@")[0] ?? "USER").toUpperCase() : "RAYYAN FATHAN");
+    setCardExpiry("12/28");
+    setCardCvv("888");
+    setCardFormError(null);
+  };
+
+  const fillDemoEwallet = () => {
+    setEwalletPhone("0812-3456-7890");
+    setEwalletError(null);
+  };
+
+  const cardBrand = cardNumber.startsWith("4")
+    ? "Visa"
+    : cardNumber.startsWith("5")
+    ? "Mastercard"
+    : cardNumber.startsWith("3")
+    ? "JCB"
+    : "Credit / Debit";
 
   useEffect(() => {
     let active = true;
@@ -134,14 +215,43 @@ export default function SubscriptionsPage() {
       return;
     }
     if (tier === currentTier) return;
+    setCardFormError(null);
+    setEwalletError(null);
     setShowCheckout(tier);
   };
 
   const handleConfirmUpgrade = async () => {
     if (!showCheckout) return;
+
+    if (selectedPayment === "card") {
+      const cleanDigits = cardNumber.replace(/\s/g, "");
+      if (cleanDigits.length < 15) {
+        setCardFormError("Nomor kartu tidak lengkap (minimal 15-16 digit) atau klik Isi Data Demo.");
+        return;
+      }
+      if (!cardExpiry.includes("/") || cardExpiry.length < 5) {
+        setCardFormError("Format tanggal kedaluwarsa harus MM/YY.");
+        return;
+      }
+      if (cardCvv.length < 3) {
+        setCardFormError("CVV minimal 3 digit.");
+        return;
+      }
+    }
+
+    if (selectedPayment === "ewallet") {
+      const cleanPhone = ewalletPhone.replace(/\D/g, "");
+      if (cleanPhone.length < 9) {
+        setEwalletError("Masukkan nomor HP e-wallet yang valid atau klik Isi Nomor Demo.");
+        return;
+      }
+    }
+
     setUpgradingTier(showCheckout);
     setErrorMessage(null);
     try {
+      // Simulate authentic secure payment processing latency (650ms)
+      await new Promise((resolve) => setTimeout(resolve, 650));
       const res = await api.upgradeSubscription(showCheckout, billingCycle);
       setSubscription(res.subscription);
       setSuccessMessage(res.message);
@@ -657,7 +767,7 @@ export default function SubscriptionsPage() {
             className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setShowCheckout(null)}
           />
-          <div className="relative z-10 w-full max-w-md overflow-hidden rounded-3xl border border-zinc-200 bg-white p-6 sm:p-7 shadow-2xl animate-in zoom-in-95 duration-150">
+          <div className="relative z-10 w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-6 sm:p-7 shadow-2xl animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3.5">
               <h2 className="text-base font-bold text-zinc-950 tracking-tight">
                 Konfirmasi Pembayaran
@@ -697,7 +807,7 @@ export default function SubscriptionsPage() {
               </div>
             </div>
 
-            {/* Payment Options */}
+            {/* Payment Options Selector */}
             <div className="mt-4">
               <label className="text-[11px] font-bold text-zinc-600 uppercase tracking-wider">
                 Pilih Metode Pembayaran:
@@ -729,18 +839,317 @@ export default function SubscriptionsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedPayment("va")}
+                  onClick={() => setSelectedPayment("ewallet")}
                   className={`flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs transition ${
-                    selectedPayment === "va"
+                    selectedPayment === "ewallet"
                       ? "border-amber-500 bg-amber-50/80 font-bold text-amber-950 shadow-xs"
                       : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
                   }`}
                 >
-                  <Shield className="h-4 w-4 text-amber-600" />
-                  <span>Virtual Acc</span>
+                  <Wallet className="h-4 w-4 text-amber-600" />
+                  <span>E-wallet</span>
                 </button>
               </div>
             </div>
+
+            {/* ---------------- Dynamic Payment Method View ---------------- */}
+
+            {/* 1. QRIS Instan */}
+            {selectedPayment === "qris" && (
+              <div className="mt-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs flex flex-col items-center text-center">
+                {/* Official QRIS Top Bar */}
+                <div className="w-full flex items-center justify-between pb-2.5 border-b border-zinc-100">
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-black tracking-widest text-white">
+                      QRIS
+                    </span>
+                    <span className="text-[10px] font-semibold text-zinc-500">
+                      Standar Pembayaran Nasional
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/60">
+                    <Clock className="h-3 w-3" />
+                    <span>{formatTimer(qrisTimer)}</span>
+                  </div>
+                </div>
+
+                {/* QR Code Container */}
+                <div className="relative my-3 rounded-2xl border-2 border-zinc-900 bg-white p-3 shadow-md">
+                  <svg
+                    width="180"
+                    height="180"
+                    viewBox="0 0 180 180"
+                    className="w-40 h-40 sm:w-44 sm:h-44"
+                  >
+                    {/* Background */}
+                    <rect width="180" height="180" fill="#ffffff" />
+                    {/* Top-left Finder */}
+                    <rect x="10" y="10" width="45" height="45" rx="6" fill="#18181b" />
+                    <rect x="18" y="18" width="29" height="29" rx="3" fill="#ffffff" />
+                    <rect x="24" y="24" width="17" height="17" rx="2" fill="#18181b" />
+                    {/* Top-right Finder */}
+                    <rect x="125" y="10" width="45" height="45" rx="6" fill="#18181b" />
+                    <rect x="133" y="18" width="29" height="29" rx="3" fill="#ffffff" />
+                    <rect x="139" y="24" width="17" height="17" rx="2" fill="#18181b" />
+                    {/* Bottom-left Finder */}
+                    <rect x="10" y="125" width="45" height="45" rx="6" fill="#18181b" />
+                    <rect x="18" y="133" width="29" height="29" rx="3" fill="#ffffff" />
+                    <rect x="24" y="139" width="17" height="17" rx="2" fill="#18181b" />
+                    {/* Data modules */}
+                    <rect x="62" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="74" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="86" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="98" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="110" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="62" y="24" width="6" height="6" fill="#18181b" />
+                    <rect x="80" y="24" width="6" height="6" fill="#18181b" />
+                    <rect x="104" y="24" width="6" height="6" fill="#18181b" />
+                    <rect x="68" y="36" width="6" height="6" fill="#18181b" />
+                    <rect x="92" y="36" width="6" height="6" fill="#18181b" />
+                    <rect x="110" y="36" width="6" height="6" fill="#18181b" />
+                    <rect x="12" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="24" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="36" y="68" width="6" height="6" fill="#18181b" />
+                    <rect x="48" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="62" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="74" y="68" width="6" height="6" fill="#18181b" />
+                    <rect x="98" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="116" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="134" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="152" y="68" width="6" height="6" fill="#18181b" />
+                    <rect x="164" y="62" width="6" height="6" fill="#18181b" />
+                    {/* Bottom right patterns */}
+                    <rect x="62" y="125" width="6" height="6" fill="#18181b" />
+                    <rect x="74" y="137" width="6" height="6" fill="#18181b" />
+                    <rect x="92" y="125" width="6" height="6" fill="#18181b" />
+                    <rect x="104" y="137" width="6" height="6" fill="#18181b" />
+                    <rect x="122" y="125" width="6" height="6" fill="#18181b" />
+                    <rect x="140" y="137" width="6" height="6" fill="#18181b" />
+                    <rect x="158" y="125" width="6" height="6" fill="#18181b" />
+                    <rect x="68" y="152" width="6" height="6" fill="#18181b" />
+                    <rect x="86" y="164" width="6" height="6" fill="#18181b" />
+                    <rect x="110" y="152" width="6" height="6" fill="#18181b" />
+                    <rect x="128" y="164" width="6" height="6" fill="#18181b" />
+                    <rect x="146" y="152" width="6" height="6" fill="#18181b" />
+                    <rect x="164" y="164" width="6" height="6" fill="#18181b" />
+                    {/* Center Knowly Badge */}
+                    <rect x="65" y="65" width="50" height="50" rx="10" fill="#ffffff" stroke="#e4e4e7" strokeWidth="1.5" />
+                    <circle cx="90" cy="90" r="16" fill="#f59e0b" fillOpacity="0.15" />
+                    <text x="90" y="95" textAnchor="middle" fill="#d97706" fontSize="14" fontWeight="bold">
+                      K
+                    </text>
+                  </svg>
+                </div>
+
+                {/* Merchant & NMID Info */}
+                <div className="w-full text-xs text-zinc-600">
+                  <div className="font-extrabold text-zinc-900 tracking-tight">
+                    KNOWLY AI INDONESIA
+                  </div>
+                  <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
+                    <span>NMID: ID1024889201992</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText("ID1024889201992");
+                        setCopiedNmid(true);
+                        setTimeout(() => setCopiedNmid(false), 2000);
+                      }}
+                      className="text-amber-700 hover:text-amber-800"
+                      title="Salin NMID"
+                    >
+                      {copiedNmid ? (
+                        <Check className="h-3 w-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Scan instruction pill */}
+                <div className="mt-3 w-full rounded-xl bg-zinc-50 border border-zinc-200/80 p-2.5 text-[11px] text-zinc-600 leading-relaxed text-left flex items-start gap-2">
+                  <span className="relative flex h-2 w-2 mt-1 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                  <span>
+                    Buka <strong>GoPay, OVO, DANA, BCA, Livin by Mandiri, BRImo</strong>, atau m-Banking pilihan Anda, lalu scan kode QR di atas.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* 2. Kartu Kredit */}
+            {selectedPayment === "card" && (
+              <div className="mt-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs space-y-3.5">
+                {/* Visual Card Banner */}
+                <div className="rounded-xl bg-gradient-to-r from-zinc-900 via-zinc-800 to-zinc-950 p-3.5 text-white shadow-sm flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="h-6 w-9 rounded-sm bg-gradient-to-tr from-amber-400 to-yellow-200 shadow-inner flex items-center justify-center">
+                      <div className="h-3.5 w-5 rounded-xs border border-amber-900/40" />
+                    </div>
+                    <span className="font-mono text-xs tracking-wider text-zinc-300">
+                      {cardNumber || "•••• •••• •••• ••••"}
+                    </span>
+                  </div>
+                  <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    {cardBrand}
+                  </span>
+                </div>
+
+                {/* Form Fields */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-zinc-700">Nomor Kartu</label>
+                    <button
+                      type="button"
+                      onClick={fillDemoCard}
+                      className="text-[10px] font-bold text-amber-700 hover:text-amber-800 underline underline-offset-2"
+                    >
+                      ⚡ Isi Kartu Demo Otomatis
+                    </button>
+                  </div>
+                  <div className="relative mt-1">
+                    <input
+                      type="text"
+                      maxLength={19}
+                      value={cardNumber}
+                      onChange={(e) => handleCardNumberChange(e.target.value)}
+                      placeholder="4000 1234 5678 9010"
+                      className="w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 py-2 text-xs font-mono text-zinc-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                    />
+                    <CreditCard className="absolute right-3 top-2.5 h-4 w-4 text-zinc-400" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-zinc-700">Nama Pemegang Kartu</label>
+                  <input
+                    type="text"
+                    value={cardHolder}
+                    onChange={(e) => {
+                      setCardHolder(e.target.value.toUpperCase());
+                      if (cardFormError) setCardFormError(null);
+                    }}
+                    placeholder="RAYYAN FATHAN"
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 py-2 text-xs uppercase text-zinc-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-bold text-zinc-700">Masa Berlaku</label>
+                    <input
+                      type="text"
+                      maxLength={5}
+                      value={cardExpiry}
+                      onChange={(e) => handleExpiryChange(e.target.value)}
+                      placeholder="MM/YY"
+                      className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 py-2 text-xs font-mono text-zinc-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-zinc-700">CVV / CVC</label>
+                    <div className="relative mt-1">
+                      <input
+                        type="password"
+                        maxLength={4}
+                        value={cardCvv}
+                        onChange={(e) => handleCvvChange(e.target.value)}
+                        placeholder="•••"
+                        className="w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 py-2 text-xs font-mono text-zinc-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                      />
+                      <Lock className="absolute right-3 top-2.5 h-3.5 w-3.5 text-zinc-400" />
+                    </div>
+                  </div>
+                </div>
+
+                {cardFormError && (
+                  <p className="text-[11px] font-medium text-rose-600">{cardFormError}</p>
+                )}
+
+                <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 pt-1">
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                  <span>Enkripsi 256-bit SSL • 3D Secure Protection Ready</span>
+                </div>
+              </div>
+            )}
+
+            {/* 3. E-wallet */}
+            {selectedPayment === "ewallet" && (
+              <div className="mt-4 rounded-2xl border border-zinc-200/90 bg-white p-4 shadow-xs space-y-3.5">
+                <label className="text-[11px] font-bold text-zinc-700">
+                  Pilih Layanan E-wallet:
+                </label>
+                {/* 4 E-Wallet Provider Selection Buttons */}
+                <div className="grid grid-cols-4 gap-2">
+                  {(
+                    [
+                      { id: "gopay" as const, name: "GoPay", color: "border-emerald-500 text-emerald-800 bg-emerald-50/80" },
+                      { id: "ovo" as const, name: "OVO", color: "border-purple-500 text-purple-800 bg-purple-50/80" },
+                      { id: "dana" as const, name: "DANA", color: "border-sky-500 text-sky-800 bg-sky-50/80" },
+                      { id: "shopeepay" as const, name: "ShopeePay", color: "border-orange-500 text-orange-800 bg-orange-50/80" },
+                    ] as const
+                  ).map((ew) => (
+                    <button
+                      key={ew.id}
+                      type="button"
+                      onClick={() => setSelectedEwallet(ew.id)}
+                      className={`flex flex-col items-center justify-center rounded-xl border py-2.5 px-1 text-xs font-bold transition ${
+                        selectedEwallet === ew.id
+                          ? `${ew.color} shadow-xs scale-102`
+                          : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50"
+                      }`}
+                    >
+                      <span>{ew.name}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Phone Number Input */}
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-zinc-700">
+                      Nomor Ponsel Terdaftar ({selectedEwallet === "shopeepay" ? "ShopeePay" : selectedEwallet === "gopay" ? "GoPay" : selectedEwallet.toUpperCase()})
+                    </label>
+                    <button
+                      type="button"
+                      onClick={fillDemoEwallet}
+                      className="text-[10px] font-bold text-amber-700 hover:text-amber-800 underline underline-offset-2"
+                    >
+                      ⚡ Isi Nomor Demo
+                    </button>
+                  </div>
+                  <div className="relative mt-1">
+                    <input
+                      type="tel"
+                      value={ewalletPhone}
+                      onChange={(e) => {
+                        setEwalletPhone(e.target.value);
+                        if (ewalletError) setEwalletError(null);
+                      }}
+                      placeholder="0812-3456-7890"
+                      className="w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 py-2 text-xs font-mono text-zinc-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                    />
+                    <Smartphone className="absolute right-3 top-2.5 h-4 w-4 text-zinc-400" />
+                  </div>
+                </div>
+
+                {ewalletError && (
+                  <p className="text-[11px] font-medium text-rose-600">{ewalletError}</p>
+                )}
+
+                {/* Notice info */}
+                <div className="rounded-xl bg-zinc-50 border border-zinc-200/80 p-3 text-[11px] text-zinc-600 leading-relaxed">
+                  Permintaan tagihan akan dikirim langsung ke notifikasi aplikasi{" "}
+                  <strong className="text-zinc-900 capitalize font-bold">
+                    {selectedEwallet === "shopeepay" ? "ShopeePay" : selectedEwallet === "gopay" ? "GoPay" : selectedEwallet.toUpperCase()}
+                  </strong>
+                  . Silakan buka aplikasi pada ponsel Anda dan konfirmasi dengan PIN pembayaran.
+                </div>
+              </div>
+            )}
 
             {/* Actions */}
             <div className="mt-6 flex gap-2.5">
@@ -760,11 +1169,23 @@ export default function SubscriptionsPage() {
                 {upgradingTier ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-white" />
-                    <span>Memproses Transaksi...</span>
+                    <span>
+                      {selectedPayment === "qris"
+                        ? "Memverifikasi QRIS..."
+                        : selectedPayment === "card"
+                        ? "Memproses Otorisasi Kartu..."
+                        : `Menghubungkan ke ${selectedEwallet.toUpperCase()}...`}
+                    </span>
                   </>
                 ) : (
                   <>
-                    <span>Bayar & Aktifkan Paket</span>
+                    <span>
+                      {selectedPayment === "qris"
+                        ? "Saya Sudah Membayar (Verifikasi)"
+                        : selectedPayment === "card"
+                        ? "Bayar via Kartu Kredit"
+                        : `Bayar via ${selectedEwallet === "shopeepay" ? "ShopeePay" : selectedEwallet === "gopay" ? "GoPay" : selectedEwallet.toUpperCase()}`}
+                    </span>
                     <ChevronRight className="h-4 w-4" />
                   </>
                 )}

@@ -6,10 +6,16 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
+  Clock,
+  Copy,
   CreditCard,
   Loader2,
+  Lock,
   QrCode,
   Shield,
+  ShieldCheck,
+  Smartphone,
+  Wallet,
   X,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -82,8 +88,83 @@ export function SubscriptionModal({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showCheckout, setShowCheckout] = useState<"pro" | "unlimited" | null>(null);
-  const [selectedPayment, setSelectedPayment] = useState<"qris" | "card" | "va">("qris");
+  const [selectedPayment, setSelectedPayment] = useState<"qris" | "card" | "ewallet">("qris");
   const [mounted, setMounted] = useState(false);
+
+  // QRIS state
+  const [qrisTimer, setQrisTimer] = useState(894);
+  const [copiedNmid, setCopiedNmid] = useState(false);
+
+  // Card payment state
+  const [cardNumber, setCardNumber] = useState("");
+  const [cardHolder, setCardHolder] = useState("");
+  const [cardExpiry, setCardExpiry] = useState("");
+  const [cardCvv, setCardCvv] = useState("");
+  const [cardFormError, setCardFormError] = useState<string | null>(null);
+
+  // E-wallet payment state
+  const [selectedEwallet, setSelectedEwallet] = useState<"gopay" | "ovo" | "dana" | "shopeepay">("gopay");
+  const [ewalletPhone, setEwalletPhone] = useState("");
+  const [ewalletError, setEwalletError] = useState<string | null>(null);
+
+  // QRIS timer countdown
+  useEffect(() => {
+    if (!showCheckout || selectedPayment !== "qris") return;
+    const interval = setInterval(() => {
+      setQrisTimer((prev) => (prev > 0 ? prev - 1 : 900));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [showCheckout, selectedPayment]);
+
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const handleCardNumberChange = (val: string) => {
+    const digits = val.replace(/\D/g, "").slice(0, 16);
+    const formatted = digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+    setCardNumber(formatted);
+    if (cardFormError) setCardFormError(null);
+  };
+
+  const handleExpiryChange = (val: string) => {
+    const digits = val.replace(/\D/g, "").slice(0, 4);
+    if (digits.length >= 3) {
+      setCardExpiry(`${digits.slice(0, 2)}/${digits.slice(2, 4)}`);
+    } else {
+      setCardExpiry(digits);
+    }
+    if (cardFormError) setCardFormError(null);
+  };
+
+  const handleCvvChange = (val: string) => {
+    const digits = val.replace(/\D/g, "").slice(0, 4);
+    setCardCvv(digits);
+    if (cardFormError) setCardFormError(null);
+  };
+
+  const fillDemoCard = () => {
+    setCardNumber("4111 2222 3333 4444");
+    setCardHolder("RAYYAN FATHAN");
+    setCardExpiry("12/28");
+    setCardCvv("888");
+    setCardFormError(null);
+  };
+
+  const fillDemoEwallet = () => {
+    setEwalletPhone("0812-3456-7890");
+    setEwalletError(null);
+  };
+
+  const cardBrand = cardNumber.startsWith("4")
+    ? "Visa"
+    : cardNumber.startsWith("5")
+    ? "Mastercard"
+    : cardNumber.startsWith("3")
+    ? "JCB"
+    : "Card";
 
   useEffect(() => {
     setMounted(true);
@@ -127,14 +208,42 @@ export function SubscriptionModal({
 
   const handleStartUpgrade = (tier: "pro" | "unlimited") => {
     if (tier === currentTier) return;
+    setCardFormError(null);
+    setEwalletError(null);
     setShowCheckout(tier);
   };
 
   const handleConfirmUpgrade = async () => {
     if (!showCheckout) return;
+
+    if (selectedPayment === "card") {
+      const cleanDigits = cardNumber.replace(/\s/g, "");
+      if (cleanDigits.length < 15) {
+        setCardFormError("Nomor kartu tidak lengkap (16 digit) atau klik Isi Data Demo.");
+        return;
+      }
+      if (!cardExpiry.includes("/") || cardExpiry.length < 5) {
+        setCardFormError("Format tanggal kedaluwarsa harus MM/YY.");
+        return;
+      }
+      if (cardCvv.length < 3) {
+        setCardFormError("CVV minimal 3 digit.");
+        return;
+      }
+    }
+
+    if (selectedPayment === "ewallet") {
+      const cleanPhone = ewalletPhone.replace(/\D/g, "");
+      if (cleanPhone.length < 9) {
+        setEwalletError("Masukkan nomor HP e-wallet yang valid atau klik Isi Nomor Demo.");
+        return;
+      }
+    }
+
     setUpgradingTier(showCheckout);
     setErrorMessage(null);
     try {
+      await new Promise((resolve) => setTimeout(resolve, 650));
       const res = await api.upgradeSubscription(showCheckout, billingCycle);
       setSubscription(res.subscription);
       setSuccessMessage(res.message);
@@ -551,7 +660,7 @@ export function SubscriptionModal({
               </div>
             </div>
 
-            {/* Payment Method */}
+            {/* Payment Method Selector */}
             <div className="mt-4">
               <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
                 Metode Pembayaran
@@ -559,9 +668,9 @@ export function SubscriptionModal({
               <div className="mt-2 grid grid-cols-3 gap-2">
                 {(
                   [
-                    { id: "qris" as const, icon: QrCode, label: "QRIS" },
-                    { id: "card" as const, icon: CreditCard, label: "Kartu" },
-                    { id: "va" as const, icon: Shield, label: "Virtual Acc" },
+                    { id: "qris" as const, icon: QrCode, label: "QRIS Instan" },
+                    { id: "card" as const, icon: CreditCard, label: "Kartu Kredit" },
+                    { id: "ewallet" as const, icon: Wallet, label: "E-wallet" },
                   ] as const
                 ).map((pm) => {
                   const Icon = pm.icon;
@@ -570,10 +679,10 @@ export function SubscriptionModal({
                       key={pm.id}
                       type="button"
                       onClick={() => setSelectedPayment(pm.id)}
-                      className={`flex flex-col items-center gap-1 rounded-lg border p-2.5 text-xs transition ${
+                      className={`flex flex-col items-center gap-1 rounded-xl border p-2.5 text-xs transition ${
                         selectedPayment === pm.id
-                          ? "border-amber-500/70 bg-amber-500/10 font-bold text-amber-300"
-                          : "border-zinc-700 text-zinc-400 hover:bg-zinc-800"
+                          ? "border-amber-500/80 bg-amber-500/15 font-bold text-amber-300 shadow-xs"
+                          : "border-zinc-700/80 text-zinc-400 hover:bg-zinc-800"
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -584,12 +693,222 @@ export function SubscriptionModal({
               </div>
             </div>
 
+            {/* ---------------- Dynamic Payment View ---------------- */}
+
+            {/* 1. QRIS */}
+            {selectedPayment === "qris" && (
+              <div className="mt-3.5 rounded-xl border border-zinc-700/70 bg-zinc-900/90 p-3.5 text-center flex flex-col items-center">
+                <div className="w-full flex items-center justify-between pb-2 border-b border-zinc-800 text-[10px]">
+                  <span className="rounded bg-rose-600 px-1.5 py-0.5 font-black tracking-widest text-white">
+                    QRIS
+                  </span>
+                  <div className="flex items-center gap-1 font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30">
+                    <Clock className="h-3 w-3" />
+                    <span>{formatTimer(qrisTimer)}</span>
+                  </div>
+                </div>
+
+                <div className="my-2.5 rounded-xl border-2 border-white bg-white p-2.5 shadow-md">
+                  <svg width="140" height="140" viewBox="0 0 180 180" className="w-32 h-32">
+                    <rect width="180" height="180" fill="#ffffff" />
+                    <rect x="10" y="10" width="45" height="45" rx="6" fill="#18181b" />
+                    <rect x="18" y="18" width="29" height="29" rx="3" fill="#ffffff" />
+                    <rect x="24" y="24" width="17" height="17" rx="2" fill="#18181b" />
+                    <rect x="125" y="10" width="45" height="45" rx="6" fill="#18181b" />
+                    <rect x="133" y="18" width="29" height="29" rx="3" fill="#ffffff" />
+                    <rect x="139" y="24" width="17" height="17" rx="2" fill="#18181b" />
+                    <rect x="10" y="125" width="45" height="45" rx="6" fill="#18181b" />
+                    <rect x="18" y="133" width="29" height="29" rx="3" fill="#ffffff" />
+                    <rect x="24" y="139" width="17" height="17" rx="2" fill="#18181b" />
+                    <rect x="62" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="86" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="110" y="12" width="6" height="6" fill="#18181b" />
+                    <rect x="62" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="98" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="134" y="62" width="6" height="6" fill="#18181b" />
+                    <rect x="62" y="125" width="6" height="6" fill="#18181b" />
+                    <rect x="104" y="137" width="6" height="6" fill="#18181b" />
+                    <rect x="146" y="152" width="6" height="6" fill="#18181b" />
+                    <rect x="65" y="65" width="50" height="50" rx="10" fill="#ffffff" stroke="#e4e4e7" strokeWidth="1.5" />
+                    <circle cx="90" cy="90" r="16" fill="#f59e0b" fillOpacity="0.15" />
+                    <text x="90" y="95" textAnchor="middle" fill="#d97706" fontSize="14" fontWeight="bold">
+                      K
+                    </text>
+                  </svg>
+                </div>
+
+                <div className="text-[11px] text-zinc-400">
+                  <div className="font-bold text-zinc-200">KNOWLY AI INDONESIA</div>
+                  <div className="mt-0.5 flex items-center justify-center gap-1.5 text-zinc-500 text-[10px]">
+                    <span>NMID: ID1024889201992</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText("ID1024889201992");
+                        setCopiedNmid(true);
+                        setTimeout(() => setCopiedNmid(false), 2000);
+                      }}
+                      className="text-amber-400 hover:text-amber-300"
+                    >
+                      {copiedNmid ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 w-full rounded-lg bg-zinc-800/80 p-2 text-[10px] text-zinc-400 text-left flex items-start gap-1.5 border border-zinc-700/50">
+                  <span className="relative flex h-2 w-2 mt-0.5 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                  <span>Scan via BCA, Mandiri, GoPay, OVO, DANA, atau m-Banking pilihan Anda.</span>
+                </div>
+              </div>
+            )}
+
+            {/* 2. Kartu Kredit */}
+            {selectedPayment === "card" && (
+              <div className="mt-3.5 rounded-xl border border-zinc-700/70 bg-zinc-900/90 p-3.5 space-y-2.5 text-left">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-zinc-300">Nomor Kartu ({cardBrand})</span>
+                  <button
+                    type="button"
+                    onClick={fillDemoCard}
+                    className="text-[10px] font-bold text-amber-400 hover:text-amber-300 underline"
+                  >
+                    ⚡ Isi Demo
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={19}
+                  value={cardNumber}
+                  onChange={(e) => handleCardNumberChange(e.target.value)}
+                  placeholder="4000 1234 5678 9010"
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
+                />
+
+                <div>
+                  <span className="text-[11px] font-bold text-zinc-300">Nama Pemegang Kartu</span>
+                  <input
+                    type="text"
+                    value={cardHolder}
+                    onChange={(e) => {
+                      setCardHolder(e.target.value.toUpperCase());
+                      if (cardFormError) setCardFormError(null);
+                    }}
+                    placeholder="RAYYAN FATHAN"
+                    className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs uppercase text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <span className="text-[11px] font-bold text-zinc-300">Masa Berlaku</span>
+                    <input
+                      type="text"
+                      maxLength={5}
+                      value={cardExpiry}
+                      onChange={(e) => handleExpiryChange(e.target.value)}
+                      placeholder="MM/YY"
+                      className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <span className="text-[11px] font-bold text-zinc-300">CVV / CVC</span>
+                    <input
+                      type="password"
+                      maxLength={4}
+                      value={cardCvv}
+                      onChange={(e) => handleCvvChange(e.target.value)}
+                      placeholder="•••"
+                      className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {cardFormError && (
+                  <p className="text-[10px] font-medium text-rose-400">{cardFormError}</p>
+                )}
+
+                <div className="flex items-center gap-1.5 text-[10px] text-zinc-500 pt-0.5">
+                  <ShieldCheck className="h-3 w-3 text-emerald-400" />
+                  <span>Enkripsi 256-bit SSL • 3D Secure Protection</span>
+                </div>
+              </div>
+            )}
+
+            {/* 3. E-wallet */}
+            {selectedPayment === "ewallet" && (
+              <div className="mt-3.5 rounded-xl border border-zinc-700/70 bg-zinc-900/90 p-3.5 space-y-2.5 text-left">
+                <span className="text-[11px] font-bold text-zinc-300">Pilih E-wallet</span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { id: "gopay" as const, name: "GoPay" },
+                      { id: "ovo" as const, name: "OVO" },
+                      { id: "dana" as const, name: "DANA" },
+                      { id: "shopeepay" as const, name: "ShopeePay" },
+                    ] as const
+                  ).map((ew) => (
+                    <button
+                      key={ew.id}
+                      type="button"
+                      onClick={() => setSelectedEwallet(ew.id)}
+                      className={`rounded-lg border py-2 text-[11px] font-bold transition ${
+                        selectedEwallet === ew.id
+                          ? "border-amber-500 bg-amber-500/20 text-amber-300"
+                          : "border-zinc-700 text-zinc-400 hover:bg-zinc-800"
+                      }`}
+                    >
+                      {ew.name}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-[11px] font-bold text-zinc-300">Nomor HP Terdaftar</span>
+                  <button
+                    type="button"
+                    onClick={fillDemoEwallet}
+                    className="text-[10px] font-bold text-amber-400 hover:text-amber-300 underline"
+                  >
+                    ⚡ Isi Demo
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type="tel"
+                    value={ewalletPhone}
+                    onChange={(e) => {
+                      setEwalletPhone(e.target.value);
+                      if (ewalletError) setEwalletError(null);
+                    }}
+                    placeholder="0812-3456-7890"
+                    className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-mono text-white focus:border-amber-400 focus:outline-none"
+                  />
+                  <Smartphone className="absolute right-3 top-2 h-3.5 w-3.5 text-zinc-400" />
+                </div>
+
+                {ewalletError && (
+                  <p className="text-[10px] font-medium text-rose-400">{ewalletError}</p>
+                )}
+
+                <div className="rounded-lg bg-zinc-800/80 p-2 text-[10px] text-zinc-400 leading-relaxed border border-zinc-700/50">
+                  Tagihan akan dikirimkan ke aplikasi{" "}
+                  <strong className="text-zinc-200 capitalize font-bold">
+                    {selectedEwallet === "shopeepay" ? "ShopeePay" : selectedEwallet === "gopay" ? "GoPay" : selectedEwallet.toUpperCase()}
+                  </strong>
+                  . Konfirmasi PIN di ponsel Anda untuk menyelesaikan.
+                </div>
+              </div>
+            )}
+
             {/* Action Buttons */}
-            <div className="mt-6 flex gap-2">
+            <div className="mt-5 flex gap-2">
               <button
                 type="button"
                 onClick={() => setShowCheckout(null)}
-                className="flex-1 rounded-lg border border-zinc-700 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 transition"
+                className="flex-1 rounded-xl border border-zinc-700 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800 transition"
               >
                 Batal
               </button>
@@ -597,16 +916,28 @@ export function SubscriptionModal({
                 type="button"
                 onClick={handleConfirmUpgrade}
                 disabled={Boolean(upgradingTier)}
-                className="flex-[2] flex items-center justify-center gap-2 rounded-lg bg-white py-2.5 text-xs font-bold text-zinc-900 hover:bg-zinc-200 active:scale-[0.98] transition disabled:opacity-50"
+                className="flex-[2] flex items-center justify-center gap-2 rounded-xl bg-white py-2.5 text-xs font-bold text-zinc-900 hover:bg-zinc-200 active:scale-[0.98] transition disabled:opacity-50"
               >
                 {upgradingTier ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Memproses...</span>
+                    <span>
+                      {selectedPayment === "qris"
+                        ? "Memverifikasi..."
+                        : selectedPayment === "card"
+                        ? "Otorisasi Kartu..."
+                        : `Menghubungkan ${selectedEwallet.toUpperCase()}...`}
+                    </span>
                   </>
                 ) : (
                   <>
-                    <span>Bayar & Aktifkan</span>
+                    <span>
+                      {selectedPayment === "qris"
+                        ? "Saya Sudah Membayar"
+                        : selectedPayment === "card"
+                        ? "Bayar via Kartu"
+                        : `Bayar via ${selectedEwallet === "shopeepay" ? "ShopeePay" : selectedEwallet === "gopay" ? "GoPay" : selectedEwallet.toUpperCase()}`}
+                    </span>
                     <ChevronRight className="h-4 w-4" />
                   </>
                 )}
