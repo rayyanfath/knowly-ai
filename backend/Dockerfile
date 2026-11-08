@@ -7,7 +7,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr-ind \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY migrations ./migrations
 RUN useradd --system --create-home app && mkdir -p /data/uploads && chown -R app /data /srv
