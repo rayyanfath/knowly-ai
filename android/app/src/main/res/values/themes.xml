@@ -1,0 +1,26 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base Application Theme (Light) -->
+    <style name="Theme.KnowlyAI" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Status Bar & Navigation Bar Colors -->
+        <item name="android:statusBarColor">@color/surface_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/surface_light</item>
+        <item name="android:windowLightNavigationBar">true</item>
+
+        <!-- Brand Primary -->
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/brand_amber</item>
+
+        <!-- Background & Surface -->
+        <item name="android:colorBackground">@color/background_light</item>
+        <item name="colorSurface">@color/surface_light</item>
+    </style>
+
+    <!-- Splash Screen Theme (Android 12+ SplashScreen API) -->
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/knowly_emblem</item>
+        <item name="postSplashScreenTheme">@style/Theme.KnowlyAI</item>
+    </style>
+</resources>

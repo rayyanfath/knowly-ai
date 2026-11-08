@@ -1,0 +1,46 @@
+# Environment & secrets
+.env
+.env.*
+*.env
+*.env.*
+*.env.local
+*.pem
+*.key
+*.cert
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+backend/data/
+
+# Node / Next.js
+node_modules/
+.next/
+dist/
+out/
+.npm/
+
+# App storage & temporary
+router/data/
+data/uploads/
+hf-space/
+*.log
+
+# Android & Mobile builds
+*.apk
+*.aab
+*.jks
+*.keystore
+local.properties
+.gradle/
+build/
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/*.jks
+
+

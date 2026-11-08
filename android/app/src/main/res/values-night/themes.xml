@@ -1,0 +1,26 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base Application Theme (Dark) -->
+    <style name="Theme.KnowlyAI" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Status Bar & Navigation Bar Colors -->
+        <item name="android:statusBarColor">@color/surface_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">@color/surface_dark</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <!-- Brand Primary -->
+        <item name="colorPrimary">@color/white</item>
+        <item name="colorOnPrimary">@color/brand_primary</item>
+        <item name="colorSecondary">@color/brand_amber</item>
+
+        <!-- Background & Surface -->
+        <item name="android:colorBackground">@color/background_dark</item>
+        <item name="colorSurface">@color/surface_dark</item>
+    </style>
+
+    <!-- Splash Screen Theme (Dark Mode) -->
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg_night</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/knowly_emblem</item>
+        <item name="postSplashScreenTheme">@style/Theme.KnowlyAI</item>
+    </style>
+</resources>

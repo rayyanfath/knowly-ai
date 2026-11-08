@@ -1,0 +1,267 @@
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+
+from app.api.deps import Container, current_user, get_container, limit_by_ip
+from app.core.turnstile import verify_turnstile
+from app.domain import User
+from app.schemas.api import (
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
+    GoogleCallbackRequest,
+    GoogleUrlResponse,
+    LoginRequest,
+    OAuthCallbackRequest,
+    OAuthUrlResponse,
+    RegisterRequest,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
+    TokenResponse,
+    UserResponse,
+)
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+async def _check_turnstile(
+    token: str | None,
+    secret_configured: str | None,
+    client_ip: str | None,
+) -> None:
+    if not secret_configured:
+        if token:
+            # Client sent a token but server has no secret to verify it — use Cloudflare test key.
+            secret_configured = "1x0000000000000000000000000000000AA"
+        else:
+            # Neither secret nor token: Turnstile is not configured. Log warning and skip.
+            logger.warning(
+                "turnstile_not_configured",
+                extra={"ctx": {"client_ip": client_ip,
+                               "hint": "Set CF_TURNSTILE_SECRET to enable Turnstile verification."}},
+            )
+            return
+    if not token:
+        raise HTTPException(
+            status_code=400,
+            detail="Verifikasi keamanan Cloudflare Turnstile diperlukan.",
+        )
+    valid = await verify_turnstile(token, secret_configured, remote_ip=client_ip)
+    if not valid:
+        raise HTTPException(
+            status_code=400,
+            detail="Verifikasi Cloudflare Turnstile gagal atau kedaluwarsa. Silakan coba lagi.",
+        )
+
+
+@router.post("/register", response_model=UserResponse, status_code=201,
+             dependencies=[Depends(limit_by_ip("auth"))])
+async def register(
+    body: RegisterRequest,
+    request: Request,
+    c: Container = Depends(get_container),
+) -> User:
+    client_ip = request.client.host if request.client else None
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    return c.auth.register(body.email, body.password)
+
+
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(limit_by_ip("auth"))])
+async def login(
+    body: LoginRequest,
+    request: Request,
+    response: Response,
+    c: Container = Depends(get_container),
+) -> TokenResponse:
+    client_ip = request.client.host if request.client else None
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    token = c.auth.login(body.email, body.password)
+    is_prod = c.settings.environment == "production"
+    response.set_cookie(
+        key="access_token",
+        value=token,
+        httponly=True,
+        secure=is_prod,
+        samesite="lax",
+        max_age=c.settings.jwt_expire_minutes * 60,
+    )
+    return TokenResponse(access_token=token)
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse,
+             dependencies=[Depends(limit_by_ip("auth"))])
+async def forgot_password(
+    body: ForgotPasswordRequest,
+    request: Request,
+    c: Container = Depends(get_container),
+) -> ForgotPasswordResponse:
+    client_ip = request.client.host if request.client else None
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    await c.auth.request_password_reset(
+        email=body.email,
+        base_url=c.settings.app_base_url,
+        resend_api_key=c.settings.resend_api_key,
+        from_email=c.settings.resend_from_email,
+        expire_minutes=c.settings.password_reset_expire_minutes,
+        environment=c.settings.environment,
+    )
+    return ForgotPasswordResponse(
+        message="Jika email Anda terdaftar, tautan untuk mereset kata sandi telah dikirim ke kotak masuk Anda."
+    )
+
+
+@router.post("/reset-password", response_model=ResetPasswordResponse,
+             dependencies=[Depends(limit_by_ip("auth"))])
+async def reset_password(
+    body: ResetPasswordRequest,
+    request: Request,
+    c: Container = Depends(get_container),
+) -> ResetPasswordResponse:
+    client_ip = request.client.host if request.client else None
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    c.auth.reset_password(token=body.token, new_password=body.new_password)
+    return ResetPasswordResponse(
+        message="Kata sandi berhasil diperbarui. Silakan masuk menggunakan kata sandi baru Anda."
+    )
+
+
+
+@router.get("/google/url", response_model=GoogleUrlResponse)
+def get_google_auth_url(
+    redirect_uri: str = Query(...), c: Container = Depends(get_container)
+) -> GoogleUrlResponse:
+    client_id = c.settings.google_client_id
+    if not client_id:
+        raise HTTPException(
+            status_code=400,
+            detail="GOOGLE_CLIENT_ID belum dikonfigurasi di server backend.",
+        )
+    import urllib.parse
+
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "access_type": "online",
+        "prompt": "select_account",
+    }
+    url = f"https://accounts.google.com/o/oauth2/v2/auth?{urllib.parse.urlencode(params)}"
+    return GoogleUrlResponse(url=url)
+
+
+@router.post("/google/callback", response_model=TokenResponse)
+async def google_callback(
+    body: GoogleCallbackRequest, c: Container = Depends(get_container)
+) -> TokenResponse:
+    client_id = c.settings.google_client_id
+    client_secret = c.settings.google_client_secret
+    if not client_id or not client_secret:
+        raise HTTPException(
+            status_code=400,
+            detail="Google OAuth credentials (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) belum dikonfigurasi di server backend.",
+        )
+    token = await c.auth.handle_google_callback(
+        code=body.code,
+        redirect_uri=body.redirect_uri,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
+    return TokenResponse(access_token=token)
+
+
+@router.get("/github/url", response_model=OAuthUrlResponse)
+def get_github_auth_url(
+    redirect_uri: str = Query(...), c: Container = Depends(get_container)
+) -> OAuthUrlResponse:
+    client_id = c.settings.github_client_id
+    if not client_id:
+        raise HTTPException(
+            status_code=400,
+            detail="GITHUB_CLIENT_ID belum dikonfigurasi di server backend.",
+        )
+    import urllib.parse
+
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "scope": "read:user user:email",
+    }
+    url = f"https://github.com/login/oauth/authorize?{urllib.parse.urlencode(params)}"
+    return OAuthUrlResponse(url=url)
+
+
+@router.post("/github/callback", response_model=TokenResponse)
+async def github_callback(
+    body: OAuthCallbackRequest, c: Container = Depends(get_container)
+) -> TokenResponse:
+    client_id = c.settings.github_client_id
+    client_secret = c.settings.github_client_secret
+    if not client_id or not client_secret:
+        raise HTTPException(
+            status_code=400,
+            detail="GitHub OAuth credentials (GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET) belum dikonfigurasi di server backend.",
+        )
+    token = await c.auth.handle_github_callback(
+        code=body.code,
+        redirect_uri=body.redirect_uri,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
+    return TokenResponse(access_token=token)
+
+
+@router.get("/microsoft/url", response_model=OAuthUrlResponse)
+def get_microsoft_auth_url(
+    redirect_uri: str = Query(...), c: Container = Depends(get_container)
+) -> OAuthUrlResponse:
+    client_id = c.settings.microsoft_client_id
+    if not client_id:
+        raise HTTPException(
+            status_code=400,
+            detail="MICROSOFT_CLIENT_ID belum dikonfigurasi di server backend.",
+        )
+    import urllib.parse
+
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile User.Read",
+        "response_mode": "query",
+    }
+    url = f"https://login.microsoftonline.com/common/oauth2/v2.0/authorize?{urllib.parse.urlencode(params)}"
+    return OAuthUrlResponse(url=url)
+
+
+@router.post("/microsoft/callback", response_model=TokenResponse)
+async def microsoft_callback(
+    body: OAuthCallbackRequest, c: Container = Depends(get_container)
+) -> TokenResponse:
+    client_id = c.settings.microsoft_client_id
+    client_secret = c.settings.microsoft_client_secret
+    if not client_id or not client_secret:
+        raise HTTPException(
+            status_code=400,
+            detail="Microsoft OAuth credentials (MICROSOFT_CLIENT_ID / MICROSOFT_CLIENT_SECRET) belum dikonfigurasi di server backend.",
+        )
+    token = await c.auth.handle_microsoft_callback(
+        code=body.code,
+        redirect_uri=body.redirect_uri,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
+    return TokenResponse(access_token=token)
+
+
+@router.get("/me", response_model=UserResponse)
+def me(user: User = Depends(current_user)) -> User:
+    return user
+
+
+@router.post("/logout", status_code=204)
+def logout(response: Response, user: User = Depends(current_user), c: Container = Depends(get_container)) -> Response:
+    c.auth.logout(user.id)  # invalidates all of this user's existing tokens
+    response.delete_cookie(key="access_token")
+    return response

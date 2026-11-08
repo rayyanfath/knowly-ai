@@ -1,0 +1,43 @@
+{
+  "name": "knowly-ai",
+  "version": "1.0.0",
+  "description": "Knowly AI — Developer-first Terminal & Coding Assistant",
+  "main": "dist/index.js",
+  "bin": {
+    "knowly": "./bin/knowly.js"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node ./bin/knowly.js",
+    "dev": "tsx src/index.ts",
+    "test": "tsx --test tests/**/*.test.ts"
+  },
+  "keywords": [
+    "ai",
+    "cli",
+    "coding-assistant",
+    "rag",
+    "terminal"
+  ],
+  "author": "Knowly AI Team",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "chalk": "^5.4.1",
+    "commander": "^13.1.0",
+    "dotenv": "^16.4.7",
+    "open": "^10.1.0",
+    "ora": "^8.2.0",
+    "strip-ansi": "^7.1.0",
+    "undici": "^7.5.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.9",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

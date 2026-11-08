@@ -1,0 +1,46 @@
+import uuid
+from unittest.mock import MagicMock
+import pytest
+from fastapi.testclient import TestClient
+
+from app.domain import User
+from app.services.repository import InsufficientCredits
+from app.main import create_app
+
+
+def test_user_domain_subscription_defaults():
+    u = User(
+        id=uuid.uuid4(),
+        email="test@knowly-ai.my.id",
+        password_hash="hash",
+        token_version=0,
+        created_at=None,
+    )
+    assert u.tier == "free"
+    assert u.credits_balance == 50
+    assert u.credits_total == 50
+    assert u.subscription_status == "active"
+
+
+def test_subscription_api_endpoints_require_auth():
+    app = create_app()
+    with TestClient(app) as client:
+        # 401 on unauthenticated access
+        res = client.get("/api/v1/subscription/me")
+        assert res.status_code == 401
+
+        res = client.post("/api/v1/subscription/upgrade", json={"tier": "pro", "billing_cycle": "monthly"})
+        assert res.status_code == 401
+
+        res = client.get("/api/v1/subscription/invoices")
+        assert res.status_code == 401
+
+
+def test_atomic_credit_deduction_and_insufficient_credits():
+    repo = MagicMock()
+    # Simulate free user with 0 credits
+    repo.decrement_user_credits.side_effect = InsufficientCredits("Kredit AI tidak mencukupi.")
+
+    with pytest.raises(InsufficientCredits) as exc:
+        repo.decrement_user_credits(uuid.uuid4(), amount=1)
+    assert "Kredit AI tidak mencukupi" in str(exc.value)

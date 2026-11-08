@@ -1,0 +1,68 @@
+"""API endpoints for Telegram and WhatsApp Bot Webhooks."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+
+from app.api.deps import Container, get_container
+from app.bots.telegram_bot import TelegramBotService
+from app.bots.whatsapp_bot import WhatsAppBotService
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/bots", tags=["bots"])
+
+telegram_bot = TelegramBotService()
+whatsapp_bot = WhatsAppBotService()
+
+
+@router.get("/status")
+def bot_status() -> dict[str, Any]:
+    """Returns status and configuration of Telegram & WhatsApp bots."""
+    return {
+        "status": "online",
+        "telegram": {
+            "configured": bool(telegram_bot.token),
+            "webhook_path": "/api/v1/bots/telegram/webhook",
+        },
+        "whatsapp": {
+            "configured": bool(whatsapp_bot.token and whatsapp_bot.phone_id),
+            "webhook_path": "/api/v1/bots/whatsapp/webhook",
+        },
+    }
+
+
+# Telegram Webhook
+@router.post("/telegram/webhook")
+async def telegram_webhook(
+    request: Request,
+    c: Container = Depends(get_container),
+) -> dict[str, Any]:
+    payload = await request.json()
+    return await telegram_bot.handle_update(payload, c)
+
+
+# WhatsApp Cloud API Webhook Verification (GET)
+@router.get("/whatsapp/webhook")
+def whatsapp_verify_webhook(
+    hub_mode: str = Query(alias="hub.mode", default=""),
+    hub_challenge: str = Query(alias="hub.challenge", default=""),
+    hub_verify_token: str = Query(alias="hub.verify_token", default=""),
+) -> Response:
+    challenge = whatsapp_bot.verify_webhook(hub_mode, hub_verify_token, hub_challenge)
+    if challenge:
+        return Response(content=challenge, media_type="text/plain")
+    return Response(content="Forbidden", status_code=403)
+
+
+# WhatsApp Cloud API Incoming Messages (POST)
+@router.post("/whatsapp/webhook")
+async def whatsapp_incoming_webhook(
+    request: Request,
+    c: Container = Depends(get_container),
+) -> dict[str, Any]:
+    payload = await request.json()
+    return await whatsapp_bot.handle_webhook_payload(payload, c)

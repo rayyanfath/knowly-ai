@@ -1,0 +1,43 @@
+services:
+  load-balancer:
+    image: nginx:alpine
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      STORAGE_DIR: /data/uploads
+      HF_HOME: /data/hf-cache
+    volumes:
+      - uploads:/data/uploads
+      - hfcache:/data/hf-cache
+    expose:
+      - "8000"
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+    depends_on:
+      - backend
+    expose:
+      - "3000"
+    ports:
+      - "3000:3000"
+
+volumes:
+  uploads:
+  hfcache:

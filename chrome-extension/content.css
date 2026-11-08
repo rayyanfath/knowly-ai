@@ -1,0 +1,43 @@
+.knowly-floating-bubble {
+  position: absolute;
+  z-index: 2147483647;
+  transform: translateX(-50%);
+  animation: knowly-pop 0.15s ease-out;
+  cursor: pointer;
+  user-select: none;
+}
+
+.knowly-bubble-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #09090b;
+  color: #ffffff;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+  transition: transform 0.1s, background 0.15s;
+}
+
+.knowly-bubble-btn:hover {
+  background: #27272a;
+  transform: scale(1.05);
+}
+
+.knowly-bubble-icon {
+  font-size: 13px;
+}
+
+@keyframes knowly-pop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
