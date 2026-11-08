@@ -109,18 +109,6 @@ export default function ExtensionLandingPage() {
             </a>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 pt-2 text-[11px] sm:text-xs text-zinc-500">
-            <span className="flex items-center gap-1.5 font-medium text-zinc-600">
-              <CheckCircle2 className="h-4 w-4 text-zinc-900" /> 100% Free &amp; Open
-            </span>
-            <span className="flex items-center gap-1.5 font-medium text-zinc-600">
-              <ShieldCheck className="h-4 w-4 text-zinc-900" /> Zero Document Retention
-            </span>
-            <span className="flex items-center gap-1.5 font-medium text-zinc-600">
-              <Zap className="h-4 w-4 text-zinc-900" /> Real-Time RAG Intelligence
-            </span>
-          </div>
-
           {/* Interactive Extension Browser Mockup */}
           <div className="mt-8 sm:mt-12 rounded-2xl sm:rounded-3xl border border-zinc-200/90 bg-white p-3 sm:p-5 shadow-2xl max-w-4xl mx-auto text-left overflow-hidden">
             {/* Browser Header Bar */}
@@ -396,6 +384,19 @@ export default function ExtensionLandingPage() {
                   Klik tombol <strong>&ldquo;Load unpacked&rdquo;</strong> di pojok kiri atas, lalu arahkan ke folder ekstensi yang sudah diekstrak pada Langkah 1. Ikon Knowly AI akan seketika muncul di toolbar browser Anda!
                 </p>
               </div>
+            </div>
+
+            {/* Trust Badges - Placed directly below Step 3 */}
+            <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 pt-3 text-[11px] sm:text-xs text-zinc-500">
+              <span className="flex items-center gap-1.5 font-medium text-zinc-700">
+                <CheckCircle2 className="h-4 w-4 text-zinc-900" /> 100% Free &amp; Open
+              </span>
+              <span className="flex items-center gap-1.5 font-medium text-zinc-700">
+                <ShieldCheck className="h-4 w-4 text-zinc-900" /> Zero Document Retention
+              </span>
+              <span className="flex items-center gap-1.5 font-medium text-zinc-700">
+                <Zap className="h-4 w-4 text-zinc-900" /> Real-Time RAG Intelligence
+              </span>
             </div>
           </div>
         </div>

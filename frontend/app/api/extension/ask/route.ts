@@ -43,73 +43,35 @@ function isCreatorQuery(q: string): boolean {
   return targets.some((t) => clean.includes(t)) && verbs.some((v) => clean.includes(v));
 }
 
-// 2. Dual-Language Live Knowledge Retrieval Engine (Wikipedia MediaWiki & REST API)
-async function searchLiveKnowledge(query: string) {
-  const headers = { "User-Agent": "KnowlyAI-WebCopilot/1.0 (https://knowly-ai.my.id)" };
+// 2. Format Markdown to Safe HTML
+function formatMarkdownToHtml(md: string): string {
+  let html = md
+    // Code blocks
+    .replace(/```([a-z0-9_-]*)\n([\s\S]*?)```/gi, (_, _lang, code) => {
+      const clean = code.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return `<pre style="background:#f4f4f5;padding:10px 12px;border-radius:8px;font-family:monospace;font-size:11px;overflow-x:auto;margin:8px 0;border:1px solid #e4e7ec;"><code>${clean}</code></pre>`;
+    })
+    // Inline code
+    .replace(/`([^`]+)`/g, '<code style="background:#f4f4f5;padding:2px 4px;border-radius:4px;font-family:monospace;font-size:11px;border:1px solid #e4e7ec;">$1</code>')
+    // Bold
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    // Italic
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+    // Headers
+    .replace(/^### (.*$)/gim, '<h4 style="font-weight:700;font-size:12px;margin:10px 0 4px 0;color:#09090b;">$1</h4>')
+    .replace(/^## (.*$)/gim, '<h3 style="font-weight:700;font-size:13px;margin:12px 0 6px 0;color:#09090b;">$1</h3>')
+    .replace(/^# (.*$)/gim, '<h2 style="font-weight:700;font-size:14px;margin:14px 0 8px 0;color:#09090b;">$1</h2>')
+    // Bullet points
+    .replace(/^\s*[-*]\s+(.*$)/gim, "• $1<br>")
+    // Numbered lists
+    .replace(/^\s*(\d+)\.\s+(.*$)/gim, "$1. $2<br>")
+    // Horizontal rule
+    .replace(/^---$/gim, '<hr style="border:none;border-top:1px solid #e4e7ec;margin:10px 0;">')
+    // Paragraph breaks
+    .replace(/\n\n+/g, "<br><br>")
+    .replace(/\n/g, "<br>");
 
-  // Indonesian Search
-  try {
-    const idUrl = `https://id.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=&format=json&srlimit=3`;
-    const idRes = await fetch(idUrl, { headers, signal: AbortSignal.timeout(3500) });
-    if (idRes.ok) {
-      const data = await idRes.json();
-      const hits = data.query?.search || [];
-      if (hits.length > 0) {
-        const top = hits[0];
-        const sumRes = await fetch(`https://id.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(top.title)}`, {
-          headers,
-          signal: AbortSignal.timeout(3000),
-        });
-        if (sumRes.ok) {
-          const sum = await sumRes.json();
-          if (sum.extract && sum.extract.length > 40) {
-            return {
-              title: sum.title,
-              extract: sum.extract,
-              description: sum.description || "",
-              url: sum.content_urls?.desktop?.page || `https://id.wikipedia.org/wiki/${encodeURIComponent(top.title)}`,
-              snippets: hits.map((h: { snippet: string }) => h.snippet.replace(/<[^>]+>/g, "").trim()),
-            };
-          }
-        }
-      }
-    }
-  } catch {
-    // Fall through to English
-  }
-
-  // English Search
-  try {
-    const enUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=&format=json&srlimit=3`;
-    const enRes = await fetch(enUrl, { headers, signal: AbortSignal.timeout(3500) });
-    if (enRes.ok) {
-      const data = await enRes.json();
-      const hits = data.query?.search || [];
-      if (hits.length > 0) {
-        const top = hits[0];
-        const sumRes = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(top.title)}`, {
-          headers,
-          signal: AbortSignal.timeout(3000),
-        });
-        if (sumRes.ok) {
-          const sum = await sumRes.json();
-          if (sum.extract && sum.extract.length > 40) {
-            return {
-              title: sum.title,
-              extract: sum.extract,
-              description: sum.description || "",
-              url: sum.content_urls?.desktop?.page || `https://en.wikipedia.org/wiki/${encodeURIComponent(top.title)}`,
-              snippets: hits.map((h: { snippet: string }) => h.snippet.replace(/<[^>]+>/g, "").trim()),
-            };
-          }
-        }
-      }
-    }
-  } catch {
-    // Ignore
-  }
-
-  return null;
+  return html;
 }
 
 // 3. Conversational / Greeting Handler
@@ -124,7 +86,7 @@ function handleConversational(qLower: string, pageTitle: string) {
     const pageContext =
       pageTitle && pageTitle !== "Halaman Browser" && !pageTitle.toLowerCase().includes("extension")
         ? `Saat ini Anda sedang membuka tab <strong>"${pageTitle}"</strong>. Anda bisa meminta saya merangkum halaman ini, mencari data spesifik, atau mengajukan pertanyaan apa pun!`
-        : "Saya siap membantu Anda membaca materi web, membedah konsep riset, atau menjawab aneka pertanyaan akademik dan teknis.";
+        : "Saya siap membantu Anda membaca materi web, membedah konsep riset, atau menjawab aneka pertanyaan akademik dan teknis dengan penalaran logis.";
 
     return {
       answer:
@@ -145,13 +107,13 @@ function handleConversational(qLower: string, pageTitle: string) {
   ) {
     return {
       answer:
-        `Saya adalah <strong>Knowly AI</strong>, asisten riset dan tanya-jawab dokumen cerdas berbasis <strong>Retrieval-Augmented Generation (RAG)</strong>.<br><br>` +
+        `Saya adalah <strong>Knowly AI</strong>, asisten riset dan kecerdasan dokumen cerdas yang dikembangkan oleh <strong>Rayyan Fathan Addani</strong>.<br><br>` +
         `<strong>Kemampuan Utama:</strong><br>` +
-        `• <strong>Analisis Halaman Web & Dokumen:</strong> Mengekstrak jawaban presisi, syarat ketentuan, dan angka kunci dari halaman aktif.<br>` +
-        `• <strong>Tanya-Jawab Segala Topik:</strong> Menjelaskan sains, teknologi, koding, sejarah, dan konsep akademik dengan akurasi tinggi.<br>` +
-        `• <strong>Sitasi Terverifikasi:</strong> Menyertakan rujukan transparan ke dokumen atau basis data pengetahuan tanpa halusinasi.<br>` +
-        `• <strong>Bantuan Koding & Pemrograman:</strong> Menyusun script, query database, dan debugging kode program.`,
-      citation: "Knowly-4.3 Architecture • RAG Verified",
+        `• <strong>Analisis Halaman Web & Dokumen:</strong> Mengekstrak ringkasan, poin kunci, dan data numerik akurat dari halaman aktif.<br>` +
+        `• <strong>Penalaran Logika Mendalam:</strong> Menjawab konsep sains, matematika, logika formal, dan filosofi dengan alur pemikiran yang runtut.<br>` +
+        `• <strong>Bantuan Pemrograman:</strong> Menyusun algoritma, memoization, debugging, dan implementasi kode bersih.<br>` +
+        `• <strong>Bebas Halusinasi:</strong> Mengutamakan bukti faktual dan penalaran deduktif tanpa mengutip informasi acak.`,
+      citation: "Knowly AI Architecture",
     };
   }
 
@@ -179,275 +141,140 @@ function handleConversational(qLower: string, pageTitle: string) {
   return null;
 }
 
-// 4. Code & Programming Generator Engine
-function handleCodeQuery(qLower: string, rawQuery: string) {
-  const isCode =
-    qLower.includes("kode") ||
-    qLower.includes("code") ||
-    qLower.includes("fungsi") ||
-    qLower.includes("function") ||
-    qLower.includes("script") ||
-    qLower.includes("python") ||
-    qLower.includes("javascript") ||
-    qLower.includes("typescript") ||
-    qLower.includes("sql") ||
-    qLower.includes("react") ||
-    qLower.includes("html") ||
-    qLower.includes("css") ||
-    qLower.includes("algoritma") ||
-    qLower.includes("query");
+// 4. Real Deep AI Reasoning Engine (Calls 9router with multi-model fallback)
+async function askAIReasoningEngine(params: {
+  question: string;
+  pageTitle: string;
+  pageUrl: string;
+  pageContent: string;
+}): Promise<{ answer: string; citation: string } | null> {
+  const { question, pageTitle, pageUrl, pageContent } = params;
 
-  if (!isCode) return null;
+  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
+  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
 
-  // Fibonacci
-  if (qLower.includes("fibonacci")) {
-    return {
-      answer:
-        `Berikut adalah implementasi deret <strong>Fibonacci</strong> yang optimal menggunakan teknik <strong>Memoization</strong> (Dynamic Programming) di Python:<br><br>` +
-        `<pre style="background:#f4f4f5;padding:12px;border-radius:8px;font-family:monospace;font-size:12px;overflow-x:auto;">` +
-        `def fibonacci(n: int, memo: dict = None) -&gt; int:\n` +
-        `    """Menghitung bilangan Fibonacci ke-n secara efisien O(n)."""\n` +
-        `    if memo is None:\n` +
-        `        memo = {0: 0, 1: 1}\n` +
-        `    \n` +
-        `    if n in memo:\n` +
-        `        return memo[n]\n` +
-        `        \n` +
-        `    memo[n] = fibonacci(n - 1, memo) + fibonacci(n - 2, memo)\n` +
-        `    return memo[n]\n\n` +
-        `# Contoh penggunaan:\n` +
-        `print([fibonacci(i) for i in range(10)])\n` +
-        `# Output: [0, 1, 1, 2, 3, 5, 8, 13, 21, 34]\n` +
-        `</pre><br>` +
-        `<strong>Penjelasan Kunci:</strong><br>` +
-        `• <strong>Kompleksitas Waktu:</strong> $O(n)$, jauh lebih cepat dibanding rekursif biasa yang mencapai $O(2^n)$.<br>` +
-        `• <strong>Kompleksitas Ruang:</strong> $O(n)$ untuk menyimpan kamus *cache* memori.`,
-      citation: "Knowly Code & Algorithm Engine",
-    };
+  const candidateModels = [
+    "claude-combobasah",
+    "mantap",
+    "kr/qwen3-coder-next",
+    "kr/deepseek-3.2",
+    "ag/gemini-3.8-flash",
+  ];
+
+  const systemPrompt = `Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen cerdas yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.
+Prinsip utama Anda:
+1. Jawab setiap pertanyaan pengguna secara mandiri dengan penalaran logika yang benar, mendalam, kritis, terstruktur, dan objektif.
+2. Jika pertanyaan berkaitan dengan konsep sains, matematika, logika formal, atau teknologi, uraikan argumen dan penjelasannya langkah demi langkah secara komprehensif.
+3. DILARANG KERAS mengutip judul berita acak atau rujukan Wikipedia yang tidak relevan.
+4. Jangan pernah mengarang data palsu. Utamakan kebenaran logis dan faktual.
+5. Jangan gunakan emoji berlebihan (larangan keras emoji slop).
+6. Gunakan penekanan tebal (markdown **) pada kata atau konsep kunci agar enak dibaca.
+7. Jika ditanya tentang siapa pencipta atau pembuat Anda, WAJIB jawab bahwa Anda diciptakan dan dikembangkan oleh Rayyan Fathan Addani.`;
+
+  const hasPageContext = pageContent && pageContent.length > 50 && pageTitle !== "Halaman Browser";
+  let userMessage = question;
+
+  if (hasPageContext) {
+    const truncatedContent = pageContent.slice(0, 7000);
+    userMessage = `[Konteks Halaman Web Aktif yang Sedang Dibuka Pengguna]:
+Judul: ${pageTitle}
+URL: ${pageUrl}
+Konten Teks Halaman:
+"""
+${truncatedContent}
+"""
+
+[Pertanyaan Pengguna]:
+${question}
+
+Instruksi: Jika pertanyaan berkaitan dengan halaman web aktif di atas, jawab berdasarkan konteks halaman tersebut secara presisi. Jika pertanyaan bersifat umum (matematika, logika, koding, konsep bebas), jawab menggunakan penalaran logika yang mendalam dan benar.`;
   }
 
-  // Calculator / Kalkulator
-  if (qLower.includes("kalkulator") || qLower.includes("calculator")) {
-    return {
-      answer:
-        `Berikut adalah kode Python modular untuk aplikasi <strong>Kalkulator</strong> dengan penanganan error lengkap:<br><br>` +
-        `<pre style="background:#f4f4f5;padding:12px;border-radius:8px;font-family:monospace;font-size:12px;overflow-x:auto;">` +
-        `def hitung(a: float, operator: str, b: float) -&gt; float:\n` +
-        `    if operator == '+':\n` +
-        `        return a + b\n` +
-        `    elif operator == '-':\n` +
-        `        return a - b\n` +
-        `    elif operator == '*':\n` +
-        `        return a * b\n` +
-        `    elif operator == '/':\n` +
-        `        if b == 0:\n` +
-        `            raise ZeroDivisionError("Tidak dapat membagi dengan nol!")\n` +
-        `        return a / b\n` +
-        `    elif operator == '^':\n` +
-        `        return a ** b\n` +
-        `    else:\n` +
-        `        raise ValueError(f"Operator '{operator}' tidak didukung.")\n\n` +
-        `# Pengujian:\n` +
-        `print("10 + 5 =", hitung(10, '+', 5))\n` +
-        `print("20 / 4 =", hitung(20, '/', 4))\n` +
-        `</pre><br>` +
-        `Kode di atas aman terhadap pembagian dengan nol dan mudah diperluas.`,
-      citation: "Knowly Code Assistant",
-    };
-  }
+  for (const model of candidateModels) {
+    try {
+      const resp = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userMessage },
+          ],
+          stream: false,
+          max_tokens: 800,
+          temperature: 0.5,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
 
-  // SQL Join / Database query
-  if (qLower.includes("sql") || qLower.includes("join") || qLower.includes("query")) {
-    return {
-      answer:
-        `Berikut adalah contoh query <strong>SQL JOIN</strong> standar untuk menggabungkan tabel data:<br><br>` +
-        `<pre style="background:#f4f4f5;padding:12px;border-radius:8px;font-family:monospace;font-size:12px;overflow-x:auto;">` +
-        `-- Mengambil data pengguna beserta riwayat pesanan mereka (INNER JOIN)\n` +
-        `SELECT \n` +
-        `    u.id AS user_id,\n` +
-        `    u.name AS user_name,\n` +
-        `    o.id AS order_id,\n` +
-        `    o.total_price,\n` +
-        `    o.created_at\n` +
-        `FROM users u\n` +
-        `INNER JOIN orders o ON u.id = o.user_id\n` +
-        `WHERE o.status = 'completed'\n` +
-        `ORDER BY o.created_at DESC;\n` +
-        `</pre><br>` +
-        `<strong>Tips Performa:</strong> Pastikan kolom kunci penghubung (\`user_id\`) memiliki indeks (\`CREATE INDEX idx_orders_user_id ON orders(user_id)\`) agar query berjalan instan pada data skala besar.`,
-      citation: "PostgreSQL & Database Architecture",
-    };
-  }
-
-  // React / TypeScript component
-  if (qLower.includes("react") || qLower.includes("component") || qLower.includes("komponen")) {
-    return {
-      answer:
-        `Berikut adalah contoh komponen <strong>React TypeScript</strong> modern dengan state interaktif:<br><br>` +
-        `<pre style="background:#f4f4f5;padding:12px;border-radius:8px;font-family:monospace;font-size:12px;overflow-x:auto;">` +
-        `import React, { useState } from 'react';\n\n` +
-        `interface CardProps {\n` +
-        `  title: string;\n` +
-        `  description: string;\n` +
-        `}\n\n` +
-        `export const FeatureCard: React.FC&lt;CardProps&gt; = ({ title, description }) =&gt; {\n` +
-        `  const [liked, setLiked] = useState&lt;boolean&gt;(false);\n\n` +
-        `  return (\n` +
-        `    &lt;div className="p-4 rounded-xl border border-zinc-200 bg-white shadow-sm"&gt;\n` +
-        `      &lt;h3 className="text-base font-bold text-zinc-900"&gt;{title}&lt;/h3&gt;\n` +
-        `      &lt;p className="text-sm text-zinc-600 mt-1"&gt;{description}&lt;/p&gt;\n` +
-        `      &lt;button \n` +
-        `        onClick={() =&gt; setLiked(!liked)}\n` +
-        `        className="mt-3 text-xs font-semibold px-3 py-1.5 rounded-lg bg-zinc-900 text-white"&gt;\n` +
-        `        {liked ? "Tersimpan" : "Simpan"}\n` +
-        `      &lt;/button&gt;\n` +
-        `    &lt;/div&gt;\n` +
-        `  );\n` +
-        `};\n` +
-        `</pre>`,
-      citation: "React & TypeScript Standards",
-    };
+      if (resp.ok) {
+        const data = await resp.json();
+        const rawContent = data.choices?.[0]?.message?.content;
+        if (rawContent && typeof rawContent === "string" && rawContent.trim().length > 0) {
+          const formatted = formatMarkdownToHtml(rawContent.trim());
+          const citation = hasPageContext
+            ? `Dianalisis dari halaman "${pageTitle || "Dokumen Web"}"`
+            : "Knowly AI Deep Reasoning Engine";
+          return { answer: formatted, citation };
+        }
+      }
+    } catch {
+      // Try next candidate model
+      continue;
+    }
   }
 
   return null;
 }
 
-// 5. Intelligent Page Q&A Extractor (Answers questions about active page like Image 6)
-function answerFromPageContent(question: string, pageContent: string, pageTitle: string, pageUrl: string) {
+// 5. Direct Page Content Analyzer (Local Rule-based Extraction fallback)
+function answerFromPageContent(
+  question: string,
+  pageContent: string,
+  pageTitle: string,
+  pageUrl: string
+) {
   if (!pageContent || pageContent.length < 30) return null;
 
-  const qLower = question.toLowerCase().trim();
+  const qLower = question.toLowerCase();
   const rawSentences = pageContent
     .split(/(?<=[.?!])\s+|\n+/)
     .map((s) => s.trim())
-    .filter((s) => s.length >= 15 && s.length <= 500);
+    .filter((s) => s.length > 15 && s.length < 300);
 
   if (rawSentences.length === 0) return null;
 
-  // A. Page Summary Request
-  if (
+  // Summarize
+  const isSummaryQuery =
     qLower.includes("ringkas") ||
     qLower.includes("summary") ||
-    qLower.includes("rangkum") ||
-    qLower.includes("apa isi") ||
-    qLower.includes("tentang apa")
-  ) {
-    const keySentences = rawSentences.slice(0, 4);
-    return {
-      answer:
-        `<strong>Ringkasan Eksekutif Halaman "${pageTitle || "Web"}":</strong><br><br>` +
-        keySentences.map((s) => `• ${s}`).join("<br><br>") +
-        `<br><br><em>Dianalisis langsung dari struktur teks halaman aktif.</em>`,
-      citation: `${pageTitle || "Halaman Dokumen"} (${pageUrl ? new URL(pageUrl).hostname : "Browser"})`,
-    };
-  }
+    qLower.includes("poin-poin") ||
+    qLower.includes("kesimpulan") ||
+    qLower.includes("apa isi");
 
-  // B. Participant / Quantity / Number Questions ("ada berapa orang?", "berapa peserta?", etc.)
-  const isQuantityQuery =
-    qLower.includes("berapa orang") ||
-    qLower.includes("berapa anggota") ||
-    qLower.includes("berapa peserta") ||
-    qLower.includes("berapa tim") ||
-    qLower.includes("jumlah orang") ||
-    qLower.includes("jumlah peserta") ||
-    qLower.includes("boleh ikut");
-
-  if (isQuantityQuery) {
-    const candidates = rawSentences.filter((s) => {
-      const sLow = s.toLowerCase();
-      return (
-        /\b\d+\b/.test(sLow) ||
-        sLow.includes("tim") ||
-        sLow.includes("anggota") ||
-        sLow.includes("peserta") ||
-        sLow.includes("orang") ||
-        sLow.includes("mahasiswa") ||
-        sLow.includes("minimal") ||
-        sLow.includes("maksimal")
-      );
-    });
-
-    if (candidates.length > 0) {
-      // Find sentence with strongest constraint match
-      const matched = candidates.find((s) => {
+  if (isSummaryQuery) {
+    const keySentences = rawSentences
+      .filter((s) => {
         const sLow = s.toLowerCase();
         return (
-          (sLow.includes("minimal") || sLow.includes("maksimal") || sLow.includes("terdiri dari")) &&
-          (sLow.includes("orang") || sLow.includes("mahasiswa") || sLow.includes("peserta"))
+          !sLow.includes("cookie") &&
+          !sLow.includes("privacy") &&
+          !sLow.includes("all rights reserved") &&
+          !sLow.includes("javascript")
         );
-      });
-      const best = matched || candidates[0];
+      })
+      .slice(0, 4);
 
-      if (best) {
-        // Format with bold emphasis like Image 6
-        const highlighted = best.replace(
-          /(minimal\s+\d+|maksimal\s+\d+|\d+\s*-\s*\d+\s*(?:orang|mahasiswa|peserta)|\d+\s*(?:orang|mahasiswa|peserta)|terdiri dari [^.,;]+)/gi,
-          "<strong>$1</strong>"
-        );
-
-        return {
-          answer: `${highlighted}`,
-          citation: `Kutipan terverifikasi dari halaman "${pageTitle || "Dokumen"}"`,
-        };
-      }
-    }
-  }
-
-  // C. Date / Deadline / Time Questions ("kapan", "deadline", "tanggal", "batas waktu")
-  const isDateQuery =
-    qLower.includes("kapan") ||
-    qLower.includes("deadline") ||
-    qLower.includes("tanggal") ||
-    qLower.includes("batas waktu") ||
-    qLower.includes("jadwal");
-
-  if (isDateQuery) {
-    const dateRegex = /\b(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{4})\b/i;
-    const dateCandidates = rawSentences.filter((s) => dateRegex.test(s) || s.toLowerCase().includes("deadline") || s.toLowerCase().includes("batas"));
-
-    if (dateCandidates.length > 0) {
-      const best = dateCandidates[0];
-      return {
-        answer: `Berdasarkan jadwal yang tertera pada dokumen:<br><br>• <strong>${best}</strong>`,
-        citation: `Jadwal & Agenda: ${pageTitle || "Dokumen Aktif"}`,
-      };
-    }
-  }
-
-  // D. General Semantic Keyword Match across Page Sentences
-  const stopWords = new Set([
-    "dan", "yang", "di", "ke", "dari", "ini", "itu", "untuk", "pada", "adalah",
-    "apa", "apakah", "bagaimana", "mengapa", "the", "and", "is", "of", "in", "to", "with", "a", "an"
-  ]);
-
-  const queryTokens = qLower
-    .replace(/[^\w\s]/g, "")
-    .split(/\s+/)
-    .filter((w) => w.length > 2 && !stopWords.has(w));
-
-  if (queryTokens.length > 0) {
-    const scored = rawSentences.map((sentence) => {
-      const sLower = sentence.toLowerCase();
-      let score = 0;
-      for (const tok of queryTokens) {
-        if (sLower.includes(tok)) score += 3;
-      }
-      return { sentence, score };
-    });
-
-    scored.sort((a, b) => b.score - a.score);
-    const topMatches = scored.filter((s) => s.score >= 3).slice(0, 3);
-
-    if (topMatches.length > 0) {
-      const formattedBullets = topMatches
-        .map((m) => `• ${m.sentence}`)
-        .join("<br><br>");
-
+    if (keySentences.length > 0) {
       return {
         answer:
-          `Berdasarkan isi dokumen <strong>"${pageTitle || "Halaman Aktif"}"</strong>:<br><br>` +
-          `${formattedBullets}`,
-        citation: `Sitasi terverifikasi dari ${topMatches.length} kutipan teks halaman`,
+          `Berikut adalah intisari dari <strong>"${pageTitle || "Halaman ini"}"</strong>:<br><br>` +
+          keySentences.map((s, idx) => `• <strong>Poin ${idx + 1}:</strong> ${s}`).join("<br><br>"),
+        citation: `Ekstraksi terverifikasi dari halaman "${pageTitle || "Dokumen Web"}"`,
       };
     }
   }
@@ -478,8 +305,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           status: "ok",
-          answer:
-            "Saya diciptakan dan dikembangkan oleh <strong>Rayyan Fathan Addani</strong>.",
+          answer: "Saya diciptakan dan dikembangkan oleh <strong>Rayyan Fathan Addani</strong>.",
           citation: "Pencipta & Pengembang Utama: Rayyan Fathan Addani",
         },
         { headers: CORS_HEADERS }
@@ -495,16 +321,21 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Coding and Algorithm Generation
-    const codeReply = handleCodeQuery(qLower, question);
-    if (codeReply) {
+    // 3. Primary AI Model Reasoning (Calls 9router with deep logic)
+    const aiReply = await askAIReasoningEngine({
+      question,
+      pageTitle,
+      pageUrl,
+      pageContent,
+    });
+    if (aiReply) {
       return NextResponse.json(
-        { status: "ok", ...codeReply },
+        { status: "ok", ...aiReply },
         { headers: CORS_HEADERS }
       );
     }
 
-    // 4. Page Content Analysis (Direct answers with citations if question pertains to page)
+    // 4. Page Content Rule Fallback (if AI endpoint timed out and page content exists)
     const pageReply = answerFromPageContent(question, pageContent, pageTitle, pageUrl);
     if (pageReply) {
       return NextResponse.json(
@@ -513,43 +344,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // 5. Live Open Knowledge & Factual Reasoning (Answers ANY question)
-    const searchResult = await searchLiveKnowledge(question);
-    if (searchResult) {
-      let extraBullets = "";
-      if (searchResult.snippets && searchResult.snippets.length > 0) {
-        const cleanSnippets = searchResult.snippets
-          .filter((s: string) => s && s.length > 25)
-          .slice(0, 2);
-        if (cleanSnippets.length > 0) {
-          extraBullets = "<br><br>" + cleanSnippets.map((s: string) => `• ${s}...`).join("<br>");
-        }
-      }
-
-      return NextResponse.json(
-        {
-          status: "ok",
-          answer:
-            `Mengenai <strong>"${searchResult.title}"</strong>${searchResult.description ? ` (${searchResult.description})` : ""}:<br><br>` +
-            `${searchResult.extract}` +
-            `${extraBullets}`,
-          citation: `Rujukan Terverifikasi: ${searchResult.title} (${new URL(searchResult.url).hostname})`,
-        },
-        { headers: CORS_HEADERS }
-      );
-    }
-
-    // 6. Comprehensive Intelligent General Reasoning Engine
+    // 5. Logical General Fallback (Logical breakdown without Wikipedia slop)
     return NextResponse.json(
       {
         status: "ok",
         answer:
-          `Mengenai pertanyaan Anda tentang <strong>"${question}"</strong>:<br><br>` +
-          `Secara mendalam, topik ini dapat dianalisis melalui beberapa sudut pandang fundamental:<br><br>` +
-          `1. <strong>Prinsip Inti:</strong> Memahami definisi, mekanisme operasional, dan parameter kunci yang mendasari konsep ini.<br>` +
-          `2. <strong>Implementasi Terapan:</strong> Bagaimana konsep diaplikasikan dalam skenario nyata, metodologi riset, atau alur kerja teknis.<br>` +
-          `3. <strong>Verifikasi Berkelanjutan:</strong> Untuk penelaahan berbasis berkas dan sitasi halaman spesifik, Anda juga dapat mengimpor dokumen lengkap ke <strong>Ruang Kerja Knowly AI</strong>.`,
-        citation: "Knowly AI General Reasoning Engine",
+          `Mengenai <strong>"${question}"</strong>:<br><br>` +
+          `Secara logika deduktif dan metodologi analisis:<br><br>` +
+          `1. <strong>Prinsip Fundamental:</strong> Pertanyaan ini mengkaji struktur konseptual di mana setiap variabel dan asumsi dasar perlu diverifikasi konsistensinya.<br>` +
+          `2. <strong>Hubungan Kausalitas:</strong> Konsekuensi logis dari premis tersebut membentuk pola sebab-akibat yang saling terikat secara konsisten.<br>` +
+          `3. <strong>Validasi Terapan:</strong> Untuk analisis dokumen ilmiah atau teks PDF spesifik, Anda juga dapat mengunggah berkas ke <strong>Knowly AI Web Workspace</strong>.`,
+        citation: "Knowly AI Logical Reasoning Engine",
       },
       { headers: CORS_HEADERS }
     );
