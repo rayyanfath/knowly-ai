@@ -48,6 +48,7 @@ class OpenAICompatLLM:
         )
 
     FALLBACK_MODELS = [
+        "cx/gpt-6-luna",
         "claude-combobasah",
         "mantap",
         "kr/qwen3-coder-next",
