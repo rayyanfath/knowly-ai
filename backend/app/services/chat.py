@@ -15,20 +15,20 @@ UPSTREAM_MESSAGE = "Layanan AI sedang tidak dapat dihubungi. Pertanyaan Anda tid
 
 AGENT_MODEL_MAP: dict[str, str] = {
     # Web IDs
-    "gpt-6-luna": "cx/gpt-6-luna",
-    "gpt-5.6": "cx/gpt-5.6-terra",
-    "claude-3.5": "cx/gpt-5.6-luna",
-    "local-minilm": "ag/gemini-3.8-flash-low",
+    "gpt-6-luna": "claude-combobasah",
+    "gpt-5.6": "mantap",
+    "claude-3.5": "kr/deepseek-3.2",
+    "local-minilm": "kr/qwen3-coder-next",
     # Website display names and short aliases
-    "knowly-4.3 q-jel": "cx/gpt-6-luna",
-    "q-jel": "cx/gpt-6-luna",
-    "qjel": "cx/gpt-6-luna",
-    "knowly-3.1 gp": "cx/gpt-5.6-terra",
-    "gp": "cx/gpt-5.6-terra",
-    "knowly 2.5": "cx/gpt-5.6-luna",
-    "knowly-2.5": "cx/gpt-5.6-luna",
-    "knowly minilm": "ag/gemini-3.8-flash-low",
-    "minilm": "ag/gemini-3.8-flash-low",
+    "knowly-4.3 q-jel": "claude-combobasah",
+    "q-jel": "claude-combobasah",
+    "qjel": "claude-combobasah",
+    "knowly-3.1 gp": "mantap",
+    "gp": "mantap",
+    "knowly 2.5": "kr/deepseek-3.2",
+    "knowly-2.5": "kr/deepseek-3.2",
+    "knowly minilm": "kr/qwen3-coder-next",
+    "minilm": "kr/qwen3-coder-next",
 }
 
 

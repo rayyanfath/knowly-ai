@@ -47,39 +47,63 @@ class OpenAICompatLLM:
             timeout=timeout,
         )
 
-    def complete(self, system: str, user: str | list[dict[str, Any]], model: str | None = None) -> str:
-        payload = {
-            "model": model or self.model,
-            "temperature": self.temperature,
-            "max_tokens": 1500,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-        }
-        last_reason = "unknown"
-        for attempt in range(self.max_retries + 1):
-            try:
-                resp = self._client.post("/chat/completions", json=payload)
-                if resp.status_code in self._TRANSIENT_STATUS:
-                    last_reason = f"status {resp.status_code}"
-                elif resp.status_code >= 400:
-                    # Non-transient (bad key, bad request): retrying will not help.
-                    raise LLMError(f"LLM request rejected (status {resp.status_code}): {resp.text[:200]}")
-                else:
-                    content = resp.json()["choices"][0]["message"]["content"]
-                    if not isinstance(content, str) or not content.strip():
-                        raise LLMError("LLM returned an empty response.")
-                    return content
-            except (self._httpx.TimeoutException, self._httpx.TransportError) as exc:
-                last_reason = f"network or timeout ({exc})"
-            except (KeyError, IndexError, ValueError) as exc:
-                raise LLMError("LLM returned a malformed response.") from exc
+    FALLBACK_MODELS = [
+        "claude-combobasah",
+        "mantap",
+        "kr/qwen3-coder-next",
+        "kr/deepseek-3.2",
+    ]
 
-            if attempt < self.max_retries:
-                time.sleep(min(0.25 * (2**attempt), 1.5))
-        logger.warning("llm_failed", extra={"ctx": {"reason": last_reason, "endpoint": self.base_url}})
-        raise LLMError(f"LLM unavailable after retries ({last_reason}).")
+    def complete(self, system: str, user: str | list[dict[str, Any]], model: str | None = None) -> str:
+        primary_model = model or self.model
+        models_to_try = [primary_model]
+        for fb in self.FALLBACK_MODELS:
+            if fb not in models_to_try:
+                models_to_try.append(fb)
+
+        last_exc: Exception | None = None
+        for current_model in models_to_try:
+            payload = {
+                "model": current_model,
+                "temperature": self.temperature,
+                "max_tokens": 1500,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            }
+            last_reason = "unknown"
+            for attempt in range(self.max_retries + 1):
+                try:
+                    resp = self._client.post("/chat/completions", json=payload)
+                    if resp.status_code in self._TRANSIENT_STATUS:
+                        last_reason = f"status {resp.status_code}"
+                    elif resp.status_code >= 400:
+                        last_reason = f"status {resp.status_code}"
+                        # Non-transient on this model (e.g. 401 token expired or 404), break to try next fallback model
+                        break
+                    else:
+                        content = resp.json()["choices"][0]["message"]["content"]
+                        if not isinstance(content, str) or not content.strip():
+                            last_reason = "empty response"
+                            break
+                        return content
+                except (self._httpx.TimeoutException, self._httpx.TransportError) as exc:
+                    last_reason = f"network or timeout ({exc})"
+                except (KeyError, IndexError, ValueError) as exc:
+                    last_reason = f"malformed response ({exc})"
+                    break
+
+                if attempt < self.max_retries:
+                    time.sleep(min(0.25 * (2**attempt), 1.0))
+
+            logger.warning(
+                "model_attempt_failed",
+                extra={"ctx": {"model": current_model, "reason": last_reason, "endpoint": self.base_url}},
+            )
+            last_exc = LLMError(f"Model {current_model} failed: {last_reason}")
+
+        raise last_exc or LLMError("All LLM candidate models failed.")
 
     def complete_vision(
         self, system: str, prompt: str, image_bytes: bytes, mime_type: str = "image/png", model: str | None = None
