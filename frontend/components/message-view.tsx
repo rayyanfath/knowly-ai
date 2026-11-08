@@ -34,7 +34,11 @@ export function MessageView({
   const [liked, setLiked] = useState<boolean | null>(null);
 
   function copyText() {
-    void navigator.clipboard.writeText(message.content);
+    const textToCopy = message.content
+      .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
+      .replace(/<think>[\s\S]*?<\/think>/gi, "")
+      .trim();
+    void navigator.clipboard.writeText(textToCopy);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -58,7 +62,11 @@ export function MessageView({
   }
 
   const byId = new Map(message.citations.map((c) => [c.source_id, c]));
-  const withCitations = linkifyCitations(message.content, new Set(byId.keys()));
+  const cleanContent = message.content
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .trim();
+  const withCitations = linkifyCitations(cleanContent, new Set(byId.keys()));
   const markdown = normalizeMath(withCitations);
   const unsupported = message.citations.length === 0;
 

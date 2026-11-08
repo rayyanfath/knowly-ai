@@ -113,6 +113,9 @@ def answer_question(
     except TypeError:
         raw = llm.complete(SYSTEM_PROMPT, user_prompt)
 
+    raw = re.sub(r"(?is)<thinking>.*?</thinking>", "", raw).strip()
+    raw = re.sub(r"(?is)<think>.*?</think>", "", raw).strip()
+
     if _is_creator_query(question):
         if "Rayyan Fathan Addani" not in raw:
             active_lang = (lang or detect_language(question)).lower().strip()
