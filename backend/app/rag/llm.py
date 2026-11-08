@@ -71,6 +71,7 @@ class OpenAICompatLLM:
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
+                "stream": False,
             }
             last_reason = "unknown"
             for attempt in range(self.max_retries + 1):
@@ -83,9 +84,38 @@ class OpenAICompatLLM:
                         # Non-transient on this model (e.g. 401 token expired or 404), break to try next fallback model
                         break
                     else:
-                        content = resp.json()["choices"][0]["message"]["content"]
-                        if not isinstance(content, str) or not content.strip():
-                            last_reason = "empty response"
+                        content: str | None = None
+                        try:
+                            data = resp.json()
+                            if isinstance(data, dict) and "choices" in data and len(data["choices"]) > 0:
+                                c = data["choices"][0].get("message", {}).get("content")
+                                if isinstance(c, str) and c.strip():
+                                    content = c
+                        except Exception:
+                            pass
+
+                        if content is None:
+                            # Try parsing as SSE lines if provider returned streaming chunks
+                            raw_text = resp.text.strip()
+                            if "data:" in raw_text:
+                                parts: list[str] = []
+                                for line in raw_text.split("\n"):
+                                    line = line.strip()
+                                    if line.startswith("data:") and not line.startswith("data: [DONE]"):
+                                        chunk_str = line[5:].strip()
+                                        try:
+                                            chunk_json = json.loads(chunk_str)
+                                            delta = chunk_json.get("choices", [{}])[0].get("delta", {})
+                                            dc = delta.get("content")
+                                            if dc:
+                                                parts.append(dc)
+                                        except Exception:
+                                            continue
+                                if parts:
+                                    content = "".join(parts).strip()
+
+                        if not content:
+                            last_reason = "empty or unparseable response"
                             break
                         return content
                 except (self._httpx.TimeoutException, self._httpx.TransportError) as exc:
