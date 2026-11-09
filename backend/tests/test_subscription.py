@@ -23,7 +23,17 @@ def test_user_domain_subscription_defaults():
 
 
 def test_subscription_api_endpoints_require_auth():
-    app = create_app()
+    mock_settings = MagicMock()
+    mock_settings.environment = "test"
+    mock_settings.cors_origin_list = ["*"]
+    mock_settings.storage_dir = "/tmp"
+    mock_settings.stuck_document_minutes = 60
+
+    mock_container = MagicMock()
+    mock_container.settings = mock_settings
+    mock_container.documents.recover_stuck.return_value = 0
+
+    app = create_app(container=mock_container)
     with TestClient(app) as client:
         # 401 on unauthenticated access
         res = client.get("/api/v1/subscription/me")

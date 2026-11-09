@@ -270,4 +270,9 @@ export const api = {
       method: "POST",
       json: { qr_id: qrId, paid_amount: paidAmount },
     }),
+  createDokuCheckout: (tier: string, billingCycle: "monthly" | "yearly" = "monthly") =>
+    request("/subscription/doku/checkout", z.any(), {
+      method: "POST",
+      json: { tier, billing_cycle: billingCycle },
+    }),
 };

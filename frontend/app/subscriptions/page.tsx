@@ -198,6 +198,22 @@ export default function SubscriptionsPage() {
     return () => clearInterval(pollInterval);
   }, [showCheckout, selectedPayment, qrisSession?.qr_id]);
 
+  const [openingDoku, setOpeningDoku] = useState(false);
+
+  const handleOpenDoku = async () => {
+    if (!showCheckout) return;
+    setOpeningDoku(true);
+    try {
+      const res = await api.createDokuCheckout(showCheckout, billingCycle);
+      const url = res.payment_url || dokuPaymentUrl;
+      window.open(url, "_blank");
+    } catch {
+      window.open(dokuPaymentUrl, "_blank");
+    } finally {
+      setOpeningDoku(false);
+    }
+  };
+
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
@@ -915,15 +931,24 @@ export default function SubscriptionsPage() {
               <p className="mt-2 text-[11px] text-zinc-600 leading-relaxed">
                 Uang pembayaran diproses resmi oleh DOKU dan masuk ke rekening terdaftar. Tersedia pembayaran via <strong>QRIS, Kartu Kredit, GoPay, OVO, DANA, ShopeePay, dan Virtual Account</strong>.
               </p>
-              <a
-                href={dokuPaymentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2.5 flex items-center justify-center gap-2 rounded-xl bg-[#E1251B] py-2.5 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-[#c81e15] active:scale-98 transition w-full"
+              <button
+                type="button"
+                onClick={handleOpenDoku}
+                disabled={openingDoku}
+                className="mt-2.5 flex items-center justify-center gap-2 rounded-xl bg-[#E1251B] py-2.5 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-[#c81e15] active:scale-98 transition w-full disabled:opacity-50"
               >
-                <ExternalLink className="h-4 w-4" />
-                <span>Bayar Sekarang via DOKU ({checkoutPrice})</span>
-              </a>
+                {openingDoku ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-white" />
+                    <span>Menghubungkan ke DOKU...</span>
+                  </>
+                ) : (
+                  <>
+                    <ExternalLink className="h-4 w-4" />
+                    <span>Bayar Sekarang via DOKU ({checkoutPrice})</span>
+                  </>
+                )}
+              </button>
             </div>
 
             {/* Payment Options Selector */}

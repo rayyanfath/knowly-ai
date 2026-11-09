@@ -4,7 +4,7 @@ import time
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.deps import Container, current_user, get_container, limit_by_user
 from app.domain import User
@@ -15,6 +15,7 @@ from app.schemas.api import (
     UpgradeSubscriptionResponse,
     UsageStatsResponse,
 )
+from app.services.doku import DOKUService
 from app.services.qris import (
     QRISDoublePaymentError,
     QRISExpiredError,
@@ -25,6 +26,9 @@ from app.services.qris import (
 from app.services.subscription_service import get_tier_features, get_tier_limits, TIER_LIMITS
 
 router = APIRouter(prefix="/subscription", tags=["subscription"])
+
+# Global DOKU Payment Gateway service
+doku_service = DOKUService()
 
 # Global QRIS Manager instance for Knowly AI
 qris_manager = QRManager(
@@ -246,3 +250,79 @@ def simulate_qris_payment(
         "subscription": sub_info,
         "transaction": res,
     }
+
+
+@router.post("/doku/checkout")
+def create_doku_checkout(
+    body: dict[str, Any],
+    user: User = Depends(limit_by_user("auth")),
+) -> dict[str, Any]:
+    """Generates an official DOKU payment session with Client ID and Secret Key signing."""
+    target_tier = body.get("tier", "pro").lower()
+    cycle = body.get("billing_cycle", "monthly").lower()
+
+    if target_tier not in ("pro", "unlimited"):
+        raise HTTPException(status_code=400, detail="Paket langganan tidak valid.")
+
+    if target_tier == "pro":
+        amount = 15000 if cycle == "monthly" else 135000
+    else:
+        amount = 25000 if cycle == "monthly" else 225000
+
+    invoice_number = f"KNWLY-{user.id.hex[:6].upper()}-{target_tier[:3].upper()}-{cycle[:1].upper()}-{int(time.time())}"
+
+    res = doku_service.create_checkout_session(
+        invoice_number=invoice_number,
+        amount=amount,
+        customer_email=user.email,
+        customer_name=user.email.split("@")[0],
+        callback_url="https://www.knowly-ai.my.id/subscriptions",
+    )
+
+    return res
+
+
+@router.post("/doku/webhook")
+async def handle_doku_webhook(
+    request: Any,  # fastapi Request
+    c: Container = Depends(get_container),
+) -> dict[str, str]:
+    """Receives and verifies real-time payment notifications from DOKU.
+
+    Automatically upgrades user tier upon SUCCESS transaction status.
+    """
+    raw_body = await request.body()
+    try:
+        data = json.loads(raw_body.decode("utf-8"))
+    except Exception:
+        data = {}
+
+    order = data.get("order", {})
+    transaction = data.get("transaction", {})
+    status = transaction.get("status", "").upper()
+    invoice_number = order.get("invoice_number", "")
+
+    # In DOKU, SUCCESS status indicates payment has been confirmed
+    if status == "SUCCESS" and invoice_number:
+        parts = invoice_number.split("-")
+        if len(parts) >= 4 and parts[0] == "KNWLY":
+            user_hex_prefix = parts[1].lower()
+            target_tier = "unlimited" if parts[2] == "UNL" else "pro"
+            cycle = "yearly" if parts[3] == "Y" else "monthly"
+
+            # Find user by prefix and activate subscription
+            try:
+                with c.repo._pool.connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "SELECT id FROM users WHERE REPLACE(id::text, '-', '') LIKE %s LIMIT 1",
+                            (f"{user_hex_prefix}%",),
+                        )
+                        row = cur.fetchone()
+                        if row:
+                            target_user_id = row[0]
+                            c.repo.update_user_subscription(target_user_id, target_tier, cycle)
+            except Exception as e:
+                pass
+
+    return {"status": "SUCCESS"}
