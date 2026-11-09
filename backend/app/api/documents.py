@@ -66,11 +66,17 @@ def _read_limited(file: UploadFile, max_bytes: int) -> bytes:
 
 
 def _tier_max_bytes(tier: str) -> int:
+    promo_free = os.getenv("PROMO_FREE_MODE", "true").lower() in ("true", "1", "yes")
+    if promo_free:
+        return 100 * 1024 * 1024
     limits = get_tier_limits(tier)
     return limits.max_file_size_mb * 1024 * 1024
 
 
 def _check_upload_quota(user: User, c: Container) -> None:
+    promo_free = os.getenv("PROMO_FREE_MODE", "true").lower() in ("true", "1", "yes")
+    if promo_free:
+        return
     tier = (user.tier or "free").lower()
     limits = get_tier_limits(tier)
 

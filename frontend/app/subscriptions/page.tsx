@@ -486,6 +486,14 @@ export default function SubscriptionsPage() {
           </div>
         )}
 
+        {/* Promo Grace Notice */}
+        <div className="mt-4 w-full max-w-4xl flex items-center justify-center gap-2 rounded-2xl bg-zinc-950 text-white p-3.5 text-xs sm:text-sm font-semibold shadow-sm">
+          <span className="rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-bold">
+            Promo Rilis
+          </span>
+          <span>Seluruh paket langganan saat ini digratiskan untuk semua pengguna!</span>
+        </div>
+
         {/* ================= TAB 1: INDIVIDUAL PLANS (WHITE THEME) ================= */}
         {mainTab === "individual" && (
           <div className="mt-8 sm:mt-12 grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 w-full items-stretch">
@@ -640,18 +648,13 @@ export default function SubscriptionsPage() {
                 <div className="mt-6">
                   <button
                     type="button"
-                    onClick={() => handleStartUpgrade("pro")}
-                    disabled={currentTier === "pro"}
-                    className={`w-full rounded-2xl py-3.5 text-xs sm:text-sm font-bold transition-all active:scale-[0.99] shadow-md ${
-                      currentTier === "pro"
-                        ? "cursor-default bg-zinc-100 text-zinc-400 border border-zinc-200"
-                        : "bg-zinc-950 text-white hover:bg-zinc-800 hover:shadow-lg"
-                    }`}
+                    disabled
+                    className="w-full rounded-2xl py-3.5 text-xs sm:text-sm font-bold transition-all cursor-not-allowed bg-zinc-100 text-zinc-400 border border-zinc-200 shadow-xs"
                   >
-                    {currentTier === "pro" ? "Current plan" : "Get Athena plan"}
+                    Coming Soon
                   </button>
                   <p className="mt-2 text-center text-[11px] text-zinc-500 font-medium">
-                    No commitment · Cancel anytime
+                    Sementara gratis untuk semua pengguna
                   </p>
                 </div>
 
@@ -741,18 +744,13 @@ export default function SubscriptionsPage() {
                 <div className="mt-6">
                   <button
                     type="button"
-                    onClick={() => handleStartUpgrade("unlimited")}
-                    disabled={currentTier === "unlimited"}
-                    className={`w-full rounded-2xl py-3.5 text-xs sm:text-sm font-bold transition-all active:scale-[0.99] shadow-md ${
-                      currentTier === "unlimited"
-                        ? "cursor-default border border-zinc-200 bg-zinc-100 text-zinc-400"
-                        : "bg-gradient-to-r from-amber-500 to-amber-600 text-white hover:from-amber-600 hover:to-amber-700 hover:shadow-lg"
-                    }`}
+                    disabled
+                    className="w-full rounded-2xl py-3.5 text-xs sm:text-sm font-bold transition-all cursor-not-allowed bg-zinc-100 text-zinc-400 border border-zinc-200 shadow-xs"
                   >
-                    {currentTier === "unlimited" ? "Current plan" : "Get Ultra plan"}
+                    Coming Soon
                   </button>
                   <p className="mt-2 text-center text-[11px] text-zinc-500 font-medium">
-                    No commitment · Cancel anytime
+                    Sementara gratis untuk semua pengguna
                   </p>
                 </div>
 

@@ -465,18 +465,13 @@ export function SubscriptionModal({
             {/* CTA Button */}
             <button
               type="button"
-              onClick={() => handleStartUpgrade("pro")}
-              disabled={currentTier === "pro" || loading}
-              className={`mt-5 w-full rounded-lg py-2.5 text-sm font-semibold transition active:scale-[0.98] ${
-                currentTier === "pro"
-                  ? "cursor-default bg-zinc-700 text-zinc-400"
-                  : "bg-white text-zinc-900 hover:bg-zinc-200"
-              }`}
+              disabled
+              className="mt-5 w-full rounded-lg py-2.5 text-sm font-semibold transition cursor-not-allowed border border-zinc-700 bg-zinc-800 text-zinc-400"
             >
-              {currentTier === "pro" ? "Paket saat ini" : "Dapatkan paket Athena"}
+              Coming Soon
             </button>
-            <p className="mt-2 text-center text-[11px] text-zinc-500">
-              Tanpa komitmen · Batalkan kapan saja
+            <p className="mt-2 text-center text-[11px] text-zinc-400">
+              Sementara gratis untuk semua pengguna
             </p>
 
             {/* Divider */}
@@ -552,20 +547,13 @@ export function SubscriptionModal({
             {/* CTA Button */}
             <button
               type="button"
-              onClick={() => handleStartUpgrade("unlimited")}
-              disabled={currentTier === "unlimited" || loading}
-              className={`mt-5 w-full rounded-lg border py-2.5 text-sm font-semibold transition active:scale-[0.98] ${
-                currentTier === "unlimited"
-                  ? "cursor-default border-zinc-700 bg-zinc-800 text-zinc-500"
-                  : "border-zinc-600 text-white hover:bg-zinc-800"
-              }`}
+              disabled
+              className="mt-5 w-full rounded-lg border py-2.5 text-sm font-semibold transition cursor-not-allowed border-zinc-700 bg-zinc-800 text-zinc-400"
             >
-              {currentTier === "unlimited"
-                ? "Paket saat ini"
-                : "Get Ultra plan"}
+              Coming Soon
             </button>
-            <p className="mt-2 text-center text-[11px] text-zinc-500">
-              Tanpa komitmen · Batalkan kapan saja
+            <p className="mt-2 text-center text-[11px] text-zinc-400">
+              Sementara gratis untuk semua pengguna
             </p>
 
             {/* Divider */}

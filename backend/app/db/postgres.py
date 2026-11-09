@@ -160,7 +160,8 @@ class PostgresRepository:
                     raise InsufficientCredits("Akun pengguna tidak ditemukan.")
 
                 tier = row.get("tier") or "free"
-                if tier == "unlimited":
+                promo_free = os.getenv("PROMO_FREE_MODE", "true").lower() in ("true", "1", "yes")
+                if tier == "unlimited" or promo_free:
                     return -1, True
 
                 balance = row.get("credits_balance", 0)
