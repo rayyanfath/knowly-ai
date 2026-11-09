@@ -5,6 +5,7 @@ All statements are parameterized. Every user-data query filters by user_id.
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import timedelta
 from typing import Any
