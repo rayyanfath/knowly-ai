@@ -486,13 +486,7 @@ export default function SubscriptionsPage() {
           </div>
         )}
 
-        {/* Promo Grace Notice */}
-        <div className="mt-4 w-full max-w-4xl flex items-center justify-center gap-2 rounded-2xl bg-zinc-950 text-white p-3.5 text-xs sm:text-sm font-semibold shadow-sm">
-          <span className="rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-bold">
-            Promo Rilis
-          </span>
-          <span>Seluruh paket langganan saat ini digratiskan untuk semua pengguna!</span>
-        </div>
+
 
         {/* ================= TAB 1: INDIVIDUAL PLANS (WHITE THEME) ================= */}
         {mainTab === "individual" && (
