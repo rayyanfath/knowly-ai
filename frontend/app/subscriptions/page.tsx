@@ -112,8 +112,23 @@ export default function SubscriptionsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // QRIS state
-  const [qrisTimer, setQrisTimer] = useState(894);
+  const [qrisSession, setQrisSession] = useState<{
+    qr_id: string;
+    order_id: string;
+    tier: string;
+    billing_cycle: string;
+    amount: number;
+    payload: string;
+    qr_image_base64: string;
+    created_at: number;
+    expires_at: number;
+    seconds_remaining: number;
+    status: string;
+  } | null>(null);
+  const [loadingQris, setLoadingQris] = useState(false);
+  const [qrisTimer, setQrisTimer] = useState(600);
   const [copiedNmid, setCopiedNmid] = useState(false);
+  const [copiedPayload, setCopiedPayload] = useState(false);
 
   // Card payment state
   const [cardNumber, setCardNumber] = useState("");
@@ -127,14 +142,60 @@ export default function SubscriptionsPage() {
   const [ewalletPhone, setEwalletPhone] = useState("");
   const [ewalletError, setEwalletError] = useState<string | null>(null);
 
-  // QRIS timer countdown
+  const fetchQrisSession = async (tier: "pro" | "unlimited", cycle: "monthly" | "yearly") => {
+    setLoadingQris(true);
+    try {
+      const sess = await api.getQrisSession(tier, cycle);
+      setQrisSession(sess);
+      setQrisTimer(sess.seconds_remaining);
+    } catch {
+      setQrisTimer(600);
+    } finally {
+      setLoadingQris(false);
+    }
+  };
+
+  // Fetch QR session on modal open & QRIS selection
+  useEffect(() => {
+    if (!showCheckout || selectedPayment !== "qris") return;
+    fetchQrisSession(showCheckout, billingCycle);
+  }, [showCheckout, selectedPayment, billingCycle]);
+
+  // QRIS timer countdown & auto-rotation at t=0
   useEffect(() => {
     if (!showCheckout || selectedPayment !== "qris") return;
     const interval = setInterval(() => {
-      setQrisTimer((prev) => (prev > 0 ? prev - 1 : 900));
+      setQrisTimer((prev) => {
+        if (prev <= 1) {
+          if (showCheckout) fetchQrisSession(showCheckout, billingCycle);
+          return 600;
+        }
+        return prev - 1;
+      });
     }, 1000);
     return () => clearInterval(interval);
-  }, [showCheckout, selectedPayment]);
+  }, [showCheckout, selectedPayment, billingCycle]);
+
+  // 3-second polling for real-time payment status
+  useEffect(() => {
+    if (!showCheckout || selectedPayment !== "qris" || !qrisSession?.qr_id) return;
+    const pollInterval = setInterval(async () => {
+      try {
+        const statusRes = await api.checkQrisStatus(qrisSession.qr_id);
+        if (statusRes.status === "PAID") {
+          clearInterval(pollInterval);
+          const updatedSub = await api.getSubscription();
+          setSubscription(updatedSub);
+          setSuccessMessage("Pembayaran QRIS berhasil dikonfirmasi! Paket Anda sudah aktif.");
+          setShowCheckout(null);
+          window.dispatchEvent(
+            new CustomEvent("knowly:subscription-updated", { detail: updatedSub })
+          );
+        }
+      } catch {}
+    }, 3000);
+    return () => clearInterval(pollInterval);
+  }, [showCheckout, selectedPayment, qrisSession?.qr_id]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -222,6 +283,31 @@ export default function SubscriptionsPage() {
 
   const handleConfirmUpgrade = async () => {
     if (!showCheckout) return;
+
+    if (selectedPayment === "qris") {
+      if (!qrisSession) {
+        setErrorMessage("Sesi QRIS sedang dimuat. Mohon tunggu sebentar.");
+        return;
+      }
+      setUpgradingTier(showCheckout);
+      setErrorMessage(null);
+      try {
+        const res = await api.simulateQrisPayment(qrisSession.qr_id, qrisSession.amount);
+        setSubscription(res.subscription);
+        setSuccessMessage(res.message);
+        setShowCheckout(null);
+        window.dispatchEvent(
+          new CustomEvent("knowly:subscription-updated", { detail: res.subscription })
+        );
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Gagal memverifikasi pembayaran QRIS.";
+        setErrorMessage(msg);
+      } finally {
+        setUpgradingTier(null);
+      }
+      return;
+    }
 
     if (selectedPayment === "card") {
       const cleanDigits = cardNumber.replace(/\s/g, "");
@@ -864,7 +950,7 @@ export default function SubscriptionsPage() {
                       QRIS
                     </span>
                     <span className="text-[10px] font-semibold text-zinc-500">
-                      Standar Pembayaran Nasional
+                      Standar Pembayaran Nasional (ASPI / BI)
                     </span>
                   </div>
                   <div className="flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/60">
@@ -874,79 +960,33 @@ export default function SubscriptionsPage() {
                 </div>
 
                 {/* QR Code Container */}
-                <div className="relative my-3 rounded-2xl border-2 border-zinc-900 bg-white p-3 shadow-md">
-                  <svg
-                    width="180"
-                    height="180"
-                    viewBox="0 0 180 180"
-                    className="w-40 h-40 sm:w-44 sm:h-44"
-                  >
-                    {/* Background */}
-                    <rect width="180" height="180" fill="#ffffff" />
-                    {/* Top-left Finder */}
-                    <rect x="10" y="10" width="45" height="45" rx="6" fill="#18181b" />
-                    <rect x="18" y="18" width="29" height="29" rx="3" fill="#ffffff" />
-                    <rect x="24" y="24" width="17" height="17" rx="2" fill="#18181b" />
-                    {/* Top-right Finder */}
-                    <rect x="125" y="10" width="45" height="45" rx="6" fill="#18181b" />
-                    <rect x="133" y="18" width="29" height="29" rx="3" fill="#ffffff" />
-                    <rect x="139" y="24" width="17" height="17" rx="2" fill="#18181b" />
-                    {/* Bottom-left Finder */}
-                    <rect x="10" y="125" width="45" height="45" rx="6" fill="#18181b" />
-                    <rect x="18" y="133" width="29" height="29" rx="3" fill="#ffffff" />
-                    <rect x="24" y="139" width="17" height="17" rx="2" fill="#18181b" />
-                    {/* Data modules */}
-                    <rect x="62" y="12" width="6" height="6" fill="#18181b" />
-                    <rect x="74" y="12" width="6" height="6" fill="#18181b" />
-                    <rect x="86" y="12" width="6" height="6" fill="#18181b" />
-                    <rect x="98" y="12" width="6" height="6" fill="#18181b" />
-                    <rect x="110" y="12" width="6" height="6" fill="#18181b" />
-                    <rect x="62" y="24" width="6" height="6" fill="#18181b" />
-                    <rect x="80" y="24" width="6" height="6" fill="#18181b" />
-                    <rect x="104" y="24" width="6" height="6" fill="#18181b" />
-                    <rect x="68" y="36" width="6" height="6" fill="#18181b" />
-                    <rect x="92" y="36" width="6" height="6" fill="#18181b" />
-                    <rect x="110" y="36" width="6" height="6" fill="#18181b" />
-                    <rect x="12" y="62" width="6" height="6" fill="#18181b" />
-                    <rect x="24" y="62" width="6" height="6" fill="#18181b" />
-                    <rect x="36" y="68" width="6" height="6" fill="#18181b" />
-                    <rect x="48" y="62" width="6" height="6" fill="#18181b" />
-                    <rect x="62" y="62" width="6" height="6" fill="#18181b" />
-                    <rect x="74" y="68" width="6" height="6" fill="#18181b" />
-                    <rect x="98" y="62" width="6" height="6" fill="#18181b" />
-                    <rect x="116" y="62" width="6" height="6" fill="#18181b" />
-                    <rect x="134" y="62" width="6" height="6" fill="#18181b" />
-                    <rect x="152" y="68" width="6" height="6" fill="#18181b" />
-                    <rect x="164" y="62" width="6" height="6" fill="#18181b" />
-                    {/* Bottom right patterns */}
-                    <rect x="62" y="125" width="6" height="6" fill="#18181b" />
-                    <rect x="74" y="137" width="6" height="6" fill="#18181b" />
-                    <rect x="92" y="125" width="6" height="6" fill="#18181b" />
-                    <rect x="104" y="137" width="6" height="6" fill="#18181b" />
-                    <rect x="122" y="125" width="6" height="6" fill="#18181b" />
-                    <rect x="140" y="137" width="6" height="6" fill="#18181b" />
-                    <rect x="158" y="125" width="6" height="6" fill="#18181b" />
-                    <rect x="68" y="152" width="6" height="6" fill="#18181b" />
-                    <rect x="86" y="164" width="6" height="6" fill="#18181b" />
-                    <rect x="110" y="152" width="6" height="6" fill="#18181b" />
-                    <rect x="128" y="164" width="6" height="6" fill="#18181b" />
-                    <rect x="146" y="152" width="6" height="6" fill="#18181b" />
-                    <rect x="164" y="164" width="6" height="6" fill="#18181b" />
-                    {/* Center Knowly Badge */}
-                    <rect x="65" y="65" width="50" height="50" rx="10" fill="#ffffff" stroke="#e4e4e7" strokeWidth="1.5" />
-                    <circle cx="90" cy="90" r="16" fill="#f59e0b" fillOpacity="0.15" />
-                    <text x="90" y="95" textAnchor="middle" fill="#d97706" fontSize="14" fontWeight="bold">
-                      K
-                    </text>
-                  </svg>
+                <div className="relative my-3 flex flex-col items-center justify-center">
+                  {loadingQris ? (
+                    <div className="w-48 h-48 rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50 flex flex-col items-center justify-center gap-2 text-zinc-500 text-xs">
+                      <Loader2 className="h-6 w-6 animate-spin text-amber-600" />
+                      <span>Menyiapkan QRIS Dinamis...</span>
+                    </div>
+                  ) : qrisSession?.qr_image_base64 ? (
+                    <div className="relative rounded-2xl border-2 border-zinc-900 bg-white p-2 shadow-md">
+                      <img
+                        src={qrisSession.qr_image_base64}
+                        alt="QRIS Dinamis Bank Indonesia"
+                        className="w-44 h-44 sm:w-48 sm:h-48 object-contain rounded-xl"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-48 h-48 rounded-2xl border border-zinc-200 bg-zinc-50 flex items-center justify-center text-xs text-zinc-500">
+                      Gagal memuat QRIS
+                    </div>
+                  )}
                 </div>
 
                 {/* Merchant & NMID Info */}
-                <div className="w-full text-xs text-zinc-600">
+                <div className="w-full text-xs text-zinc-600 space-y-1">
                   <div className="font-extrabold text-zinc-900 tracking-tight">
                     KNOWLY AI INDONESIA
                   </div>
-                  <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-zinc-500">
+                  <div className="flex items-center justify-center gap-2 text-[11px] text-zinc-500">
                     <span>NMID: ID1024889201992</span>
                     <button
                       type="button"
@@ -964,7 +1004,30 @@ export default function SubscriptionsPage() {
                         <Copy className="h-3 w-3" />
                       )}
                     </button>
+                    {qrisSession?.qr_id && (
+                      <>
+                        <span>•</span>
+                        <span className="font-mono text-[10px]">Ref: {qrisSession.qr_id}</span>
+                      </>
+                    )}
                   </div>
+
+                  {qrisSession?.payload && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(qrisSession.payload);
+                          setCopiedPayload(true);
+                          setTimeout(() => setCopiedPayload(false), 2000);
+                        }}
+                        className="text-[10px] font-bold text-amber-700 hover:text-amber-800 underline flex items-center justify-center gap-1 mx-auto"
+                      >
+                        <Copy className="h-3 w-3" />
+                        <span>{copiedPayload ? "String QRIS Berhasil Disalin!" : "Salin String QRIS (EMVCo Payload)"}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 {/* Scan instruction pill */}
@@ -974,7 +1037,7 @@ export default function SubscriptionsPage() {
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                   </span>
                   <span>
-                    Buka <strong>GoPay, OVO, DANA, BCA, Livin by Mandiri, BRImo</strong>, atau m-Banking pilihan Anda, lalu scan kode QR di atas.
+                    Buka <strong>GoPay, OVO, DANA, BCA Mobile, Livin Mandiri, BRImo</strong>, atau m-Banking apa saja. Arahkan scanner ke kode QR di atas.
                   </span>
                 </div>
               </div>

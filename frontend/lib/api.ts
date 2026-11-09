@@ -234,4 +234,40 @@ export const api = {
     request("/subscription/refill", subscriptionInfoSchema, { method: "POST" }),
   getUsageStats: (signal?: AbortSignal) =>
     request("/subscription/usage", usageStatsSchema, { signal }),
+  getQrisSession: (tier: string, billingCycle: "monthly" | "yearly" = "monthly", signal?: AbortSignal) =>
+    request(
+      `/subscription/qris/session?tier=${encodeURIComponent(tier)}&billing_cycle=${encodeURIComponent(billingCycle)}`,
+      z.object({
+        qr_id: z.string(),
+        order_id: z.string(),
+        tier: z.string(),
+        billing_cycle: z.string(),
+        amount: z.number(),
+        payload: z.string(),
+        qr_image_base64: z.string(),
+        created_at: z.number(),
+        expires_at: z.number(),
+        seconds_remaining: z.number(),
+        status: z.string(),
+      }),
+      { signal }
+    ),
+  checkQrisStatus: (qrId: string, signal?: AbortSignal) =>
+    request(
+      `/subscription/qris/status/${encodeURIComponent(qrId)}`,
+      z.object({
+        qr_id: z.string(),
+        order_id: z.string(),
+        status: z.string(),
+        is_valid: z.boolean(),
+        seconds_remaining: z.number(),
+        paid_at: z.number().nullable().optional(),
+      }),
+      { signal }
+    ),
+  simulateQrisPayment: (qrId: string, paidAmount: number) =>
+    request("/subscription/qris/simulate-payment", z.any(), {
+      method: "POST",
+      json: { qr_id: qrId, paid_amount: paidAmount },
+    }),
 };

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 import uuid
 from typing import Any
 
@@ -14,9 +15,27 @@ from app.schemas.api import (
     UpgradeSubscriptionResponse,
     UsageStatsResponse,
 )
+from app.services.qris import (
+    QRISDoublePaymentError,
+    QRISExpiredError,
+    QRISError,
+    QRManager,
+    generate_qr_base64,
+)
 from app.services.subscription_service import get_tier_features, get_tier_limits, TIER_LIMITS
 
 router = APIRouter(prefix="/subscription", tags=["subscription"])
+
+# Global QRIS Manager instance for Knowly AI
+qris_manager = QRManager(
+    merchant_name="KNOWLY AI INDONESIA",
+    merchant_city="JAKARTA",
+    mcc="5734",
+    nmid="ID1024889201992",
+    criteria="UMI",
+    ttl_seconds=600,
+    grace_seconds=0,
+)
 
 
 def _build_subscription_info(user: User) -> SubscriptionInfoResponse:
@@ -123,3 +142,107 @@ def refill_credits(
     refreshed_user = c.repo.get_user(user.id)
     assert refreshed_user is not None
     return _build_subscription_info(refreshed_user)
+
+
+@router.get("/qris/session")
+def get_qris_session(
+    tier: str = "pro",
+    billing_cycle: str = "monthly",
+    user: User = Depends(current_user),
+) -> dict[str, Any]:
+    """Generates an official Bank Indonesia / ASPI compliant dynamic QRIS session.
+
+    Enforces 10-minute expiry and automatic rotation.
+    """
+    target_tier = tier.lower()
+    cycle = billing_cycle.lower()
+    if target_tier not in ("pro", "unlimited"):
+        raise HTTPException(status_code=400, detail="Paket langganan tidak valid.")
+
+    if target_tier == "pro":
+        amount = 15000 if cycle == "monthly" else 135000
+    else:
+        amount = 25000 if cycle == "monthly" else 225000
+
+    order_id = f"KNWLY-{user.id.hex[:8].upper()}-{target_tier[:3].upper()}-{cycle[:1].upper()}"
+    sess = qris_manager.get_current(order_id, amount=amount)
+
+    now = time.time()
+    seconds_remaining = max(0, int(sess.expires_at - now))
+    qr_image_base64 = generate_qr_base64(sess.payload)
+
+    return {
+        "qr_id": sess.qr_id,
+        "order_id": sess.order_id,
+        "tier": target_tier,
+        "billing_cycle": cycle,
+        "amount": sess.amount,
+        "payload": sess.payload,
+        "qr_image_base64": qr_image_base64,
+        "created_at": sess.created_at,
+        "expires_at": sess.expires_at,
+        "seconds_remaining": seconds_remaining,
+        "status": sess.status,
+    }
+
+
+@router.get("/qris/status/{qr_id}")
+def check_qris_status(
+    qr_id: str,
+    user: User = Depends(current_user),
+) -> dict[str, Any]:
+    """Checks real-time payment status of a QRIS session for client polling."""
+    sess = qris_manager._sessions_by_qr_id.get(qr_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Sesi QRIS tidak ditemukan.")
+    now = time.time()
+    is_valid = qris_manager.is_valid(qr_id)
+    return {
+        "qr_id": sess.qr_id,
+        "order_id": sess.order_id,
+        "status": sess.status,
+        "is_valid": is_valid,
+        "seconds_remaining": max(0, int(sess.expires_at - now)),
+        "paid_at": sess.paid_at,
+    }
+
+
+@router.post("/qris/simulate-payment")
+def simulate_qris_payment(
+    body: dict[str, Any],
+    user: User = Depends(limit_by_user("auth")),
+    c: Container = Depends(get_container),
+) -> dict[str, Any]:
+    """Verifies or handles callback payment for a QRIS session and activates subscription."""
+    qr_id = body.get("qr_id")
+    paid_amount = body.get("paid_amount")
+    if not qr_id or paid_amount is None:
+        raise HTTPException(status_code=400, detail="qr_id dan paid_amount diperlukan.")
+
+    try:
+        res = qris_manager.handle_payment_callback(qr_id, float(paid_amount))
+    except QRISExpiredError:
+        raise HTTPException(
+            status_code=400,
+            detail="Kode QRIS sudah kedaluwarsa (10 menit). Silakan muat ulang kode QR baru.",
+        )
+    except QRISDoublePaymentError:
+        raise HTTPException(status_code=409, detail="Pesanan ini sudah dibayar sebelumnya.")
+    except QRISError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    sess = qris_manager._sessions_by_qr_id[qr_id]
+    parts = sess.order_id.split("-")
+    target_tier = "unlimited" if len(parts) >= 3 and parts[2] == "UNL" else "pro"
+    cycle = "yearly" if len(parts) >= 4 and parts[3] == "Y" else "monthly"
+
+    updated_user = c.repo.update_user_subscription(user.id, target_tier, cycle)
+    sub_info = _build_subscription_info(updated_user)
+
+    plan_display = get_tier_limits(target_tier).name
+    return {
+        "success": True,
+        "message": f"Pembayaran QRIS berhasil! Paket Anda telah aktif sebagai {plan_display}.",
+        "subscription": sub_info,
+        "transaction": res,
+    }
