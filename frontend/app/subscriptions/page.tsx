@@ -13,6 +13,7 @@ import {
   Coins,
   Copy,
   CreditCard,
+  ExternalLink,
   HelpCircle,
   Loader2,
   Lock,
@@ -358,6 +359,17 @@ export default function SubscriptionsPage() {
   const athenaYearlyPrice = "Rp 11.250";
   const prometheusMonthlyPrice = "Rp 25.000";
   const prometheusYearlyPrice = "Rp 18.750";
+
+  const checkoutPrice =
+    showCheckout === "pro"
+      ? billingCycle === "monthly"
+        ? athenaMonthlyPrice
+        : "Rp 135.000"
+      : billingCycle === "monthly"
+      ? prometheusMonthlyPrice
+      : "Rp 225.000";
+
+  const dokuPaymentUrl = "https://pay.doku.com/p-link/p/mcgJKRnply";
 
   return (
     <div className="min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-gradient-to-b from-white via-[#fafafb] to-[#f4f5f7] text-zinc-900 flex flex-col font-sans selection:bg-amber-100 selection:text-amber-950 antialiased relative">
@@ -882,15 +894,36 @@ export default function SubscriptionsPage() {
               <div className="mt-3 pt-3 border-t border-zinc-200/80 flex justify-between font-black text-base text-zinc-950">
                 <span>Total Biaya:</span>
                 <span className="text-amber-600">
-                  {showCheckout === "pro"
-                    ? billingCycle === "monthly"
-                      ? athenaMonthlyPrice
-                      : "Rp 135.000"
-                    : billingCycle === "monthly"
-                    ? prometheusMonthlyPrice
-                    : "Rp 225.000"}
+                  {checkoutPrice}
                 </span>
               </div>
+            </div>
+
+            {/* DOKU Official Gateway Card */}
+            <div className="mt-3.5 rounded-2xl border-2 border-red-500/25 bg-gradient-to-br from-red-50/70 via-white to-amber-50/30 p-3.5 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-[#E1251B] px-2 py-0.5 text-[11px] font-black tracking-widest text-white shadow-2xs">
+                    DOKU
+                  </span>
+                  <span className="text-xs font-extrabold text-zinc-900">
+                    Gateway Pembayaran Resmi
+                  </span>
+                </div>
+                <span className="text-[10px] font-semibold text-zinc-400">by Antom</span>
+              </div>
+              <p className="mt-2 text-[11px] text-zinc-600 leading-relaxed">
+                Uang pembayaran diproses resmi oleh DOKU dan masuk ke rekening terdaftar. Tersedia pembayaran via <strong>QRIS, Kartu Kredit, GoPay, OVO, DANA, ShopeePay, dan Virtual Account</strong>.
+              </p>
+              <a
+                href={dokuPaymentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2.5 flex items-center justify-center gap-2 rounded-xl bg-[#E1251B] py-2.5 px-4 text-xs font-extrabold text-white shadow-sm hover:bg-[#c81e15] active:scale-98 transition w-full"
+              >
+                <ExternalLink className="h-4 w-4" />
+                <span>Bayar Sekarang via DOKU ({checkoutPrice})</span>
+              </a>
             </div>
 
             {/* Payment Options Selector */}

@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  ExternalLink,
   Loader2,
   Lock,
   QrCode,
@@ -658,6 +659,33 @@ export function SubscriptionModal({
                     : "Rp 225.000"}
                 </span>
               </div>
+            </div>
+
+            {/* DOKU Gateway Card */}
+            <div className="mt-3 rounded-xl border border-red-500/30 bg-red-950/20 p-3 text-left">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded bg-[#E1251B] px-1.5 py-0.5 text-[10px] font-black tracking-widest text-white">
+                    DOKU
+                  </span>
+                  <span className="text-xs font-bold text-white">
+                    Gateway Pembayaran Resmi
+                  </span>
+                </div>
+                <span className="text-[10px] text-zinc-400">by Antom</span>
+              </div>
+              <p className="mt-1.5 text-[10px] text-zinc-300 leading-relaxed">
+                Pembayaran diproses resmi via DOKU. Terima <strong>QRIS, Kartu Kredit, GoPay, OVO, DANA, ShopeePay, dan Transfer Bank</strong>.
+              </p>
+              <a
+                href="https://pay.doku.com/p-link/p/mcgJKRnply"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 flex items-center justify-center gap-1.5 rounded-lg bg-[#E1251B] py-2 px-3 text-xs font-bold text-white shadow-xs hover:bg-[#c81e15] active:scale-98 transition w-full"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>Bayar Sekarang via DOKU</span>
+              </a>
             </div>
 
             {/* Payment Method Selector */}
