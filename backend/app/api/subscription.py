@@ -284,7 +284,7 @@ def create_doku_checkout(
 
 @router.post("/doku/webhook")
 async def handle_doku_webhook(
-    request: Any,  # fastapi Request
+    request: Request,
     c: Container = Depends(get_container),
 ) -> dict[str, str]:
     """Receives and verifies real-time payment notifications from DOKU.

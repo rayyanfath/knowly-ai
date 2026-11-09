@@ -54,3 +54,25 @@ def test_atomic_credit_deduction_and_insufficient_credits():
     with pytest.raises(InsufficientCredits) as exc:
         repo.decrement_user_credits(uuid.uuid4(), amount=1)
     assert "Kredit AI tidak mencukupi" in str(exc.value)
+
+
+def test_doku_webhook_endpoint():
+    mock_settings = MagicMock()
+    mock_settings.environment = "test"
+    mock_settings.cors_origin_list = ["*"]
+    mock_settings.storage_dir = "/tmp"
+    mock_settings.stuck_document_minutes = 60
+
+    mock_container = MagicMock()
+    mock_container.settings = mock_settings
+    mock_container.documents.recover_stuck.return_value = 0
+
+    app = create_app(container=mock_container)
+    with TestClient(app) as client:
+        payload = {
+            "order": {"invoice_number": "KNWLY-123456-PRO-M-1700000000"},
+            "transaction": {"status": "SUCCESS"},
+        }
+        res = client.post("/api/v1/subscription/doku/webhook", json=payload)
+        assert res.status_code == 200
+        assert res.json() == {"status": "SUCCESS"}
