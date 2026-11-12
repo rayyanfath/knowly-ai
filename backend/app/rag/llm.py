@@ -48,9 +48,11 @@ class OpenAICompatLLM:
         )
 
     FALLBACK_MODELS = [
-        "gemini-3.1-flash-lite",
-        "gemini-flash-latest",
-        "gemini-pro-latest",
+        "claude-combobasah",
+        "mantap",
+        "cx/gpt-6-luna",
+        "kr/qwen3-coder-next",
+        "kr/deepseek-3.2",
     ]
 
     def complete(self, system: str, user: str | list[dict[str, Any]], model: str | None = None) -> str:
