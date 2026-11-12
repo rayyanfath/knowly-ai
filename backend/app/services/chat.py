@@ -14,21 +14,21 @@ DEFAULT_TITLE = "Percakapan baru"
 UPSTREAM_MESSAGE = "Layanan AI sedang tidak dapat dihubungi. Pertanyaan Anda tidak hilang — coba kirim lagi."
 
 AGENT_MODEL_MAP: dict[str, str] = {
-    # Web IDs
-    "gpt-6-luna": "cx/gpt-6-luna",
-    "gpt-5.6": "mantap",
-    "claude-3.5": "kr/deepseek-3.2",
-    "local-minilm": "kr/qwen3-coder-next",
+    # Web IDs — all mapped to Gemini models via Google AI Studio
+    "gpt-6-luna": "gemini-3.1-flash-lite",
+    "gpt-5.6": "gemini-3.1-flash-lite",
+    "claude-3.5": "gemini-3.1-flash-lite",
+    "local-minilm": "gemini-3.1-flash-lite",
     # Website display names and short aliases
-    "knowly-4.3 q-jel": "cx/gpt-6-luna",
-    "q-jel": "cx/gpt-6-luna",
-    "qjel": "cx/gpt-6-luna",
-    "knowly-3.1 gp": "mantap",
-    "gp": "mantap",
-    "knowly 2.5": "kr/deepseek-3.2",
-    "knowly-2.5": "kr/deepseek-3.2",
-    "knowly minilm": "kr/qwen3-coder-next",
-    "minilm": "kr/qwen3-coder-next",
+    "knowly-4.3 q-jel": "gemini-3.1-flash-lite",
+    "q-jel": "gemini-3.1-flash-lite",
+    "qjel": "gemini-3.1-flash-lite",
+    "knowly-3.1 gp": "gemini-3.1-flash-lite",
+    "gp": "gemini-3.1-flash-lite",
+    "knowly 2.5": "gemini-3.1-flash-lite",
+    "knowly-2.5": "gemini-3.1-flash-lite",
+    "knowly minilm": "gemini-3.1-flash-lite",
+    "minilm": "gemini-3.1-flash-lite",
 }
 
 
