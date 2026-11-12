@@ -31,6 +31,7 @@ class OpenAICompatLLM:
         timeout: float = 60.0,
         max_retries: int = 2,
         temperature: float = 0.0,
+        fallback_models: list[str] | None = None,
     ) -> None:
         import httpx
 
@@ -41,13 +42,14 @@ class OpenAICompatLLM:
         self.timeout = timeout
         self.max_retries = max_retries
         self.temperature = temperature
+        self._fallback_models = fallback_models if fallback_models is not None else self.DEFAULT_FALLBACK_MODELS
         self._client = httpx.Client(
             base_url=self.base_url,
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=timeout,
         )
 
-    FALLBACK_MODELS = [
+    DEFAULT_FALLBACK_MODELS = [
         "claude-combobasah",
         "mantap",
         "cx/gpt-6-luna",
@@ -58,7 +60,7 @@ class OpenAICompatLLM:
     def complete(self, system: str, user: str | list[dict[str, Any]], model: str | None = None) -> str:
         primary_model = model or self.model
         models_to_try = [primary_model]
-        for fb in self.FALLBACK_MODELS:
+        for fb in self._fallback_models:
             if fb not in models_to_try:
                 models_to_try.append(fb)
 
@@ -371,6 +373,7 @@ def build_llm(
                 timeout=timeout,
                 max_retries=max_retries,
                 temperature=temperature,
+                fallback_models=[],  # Don't try primary's model names on the fallback provider
             )
             name = f"fallback-{idx + 1}" if len(fb_urls) > 1 else "fallback"
             endpoints.append(
