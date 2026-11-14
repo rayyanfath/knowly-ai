@@ -71,3 +71,65 @@ def send_message(
         user_message=MessageResponse.model_validate(user_msg),
         assistant_message=MessageResponse.model_validate(assistant_msg),
     )
+
+
+@router.post("/sessions/{session_id}/share")
+def share_session(
+    session_id: uuid.UUID,
+    user: User = Depends(current_user),
+    c: Container = Depends(get_container),
+) -> dict[str, str]:
+    """151. P2 Bagikan percakapan via tautan privat/publik tanpa membocorkan dokumen asli."""
+    import jwt
+    from datetime import datetime, timezone, timedelta
+
+    # Verify session belongs to user
+    session = c.chat._require_session(user.id, session_id)
+    payload = {
+        "sub": str(session.id),
+        "uid": str(user.id),
+        "type": "shared_chat",
+        "iat": datetime.now(timezone.utc),
+        "exp": datetime.now(timezone.utc) + timedelta(days=30),
+    }
+    token = jwt.encode(payload, c.settings.jwt_secret, algorithm="HS256")
+    share_url = f"{c.settings.app_base_url.rstrip('/')}/share/{token}"
+    return {"token": token, "share_url": share_url}
+
+
+@router.get("/shared/{token}")
+def get_shared_session(
+    token: str,
+    c: Container = Depends(get_container),
+) -> dict:
+    """151. P2 Tampilkan riwayat percakapan yang dibagikan tanpa akses dokumen/identitas pengguna."""
+    import jwt
+
+    try:
+        payload = jwt.decode(token, c.settings.jwt_secret, algorithms=["HS256"])
+        if payload.get("type") != "shared_chat":
+            raise HTTPException(status_code=400, detail="Token tautan tidak valid.")
+        session_id = uuid.UUID(payload["sub"])
+        user_id = uuid.UUID(payload["uid"])
+    except (jwt.PyJWTError, ValueError, KeyError):
+        raise HTTPException(status_code=404, detail="Tautan percakapan sudah kedaluwarsa atau tidak valid.")
+
+    session = c.repo.get_session(user_id, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Sesi percakapan tidak ditemukan.")
+
+    messages = c.repo.list_messages(user_id, session_id, limit=200, offset=0)
+    return {
+        "title": session.title,
+        "created_at": session.created_at.isoformat() if session.created_at else None,
+        "messages": [
+            {
+                "id": str(m.id),
+                "role": m.role,
+                "content": m.content,
+                "citations": m.citations,
+                "created_at": m.created_at.isoformat() if m.created_at else None,
+            }
+            for m in messages
+        ],
+    }

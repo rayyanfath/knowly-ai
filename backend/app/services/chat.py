@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import time
 import uuid
 
 from app.core.errors import Conflict, NotFound, UpstreamError
 from app.domain import ChatMessage, ChatSession, RetrievedChunk
-from app.rag.answering import answer_question
+from app.rag.answering import Answer, answer_question
 from app.rag.embeddings import Embedder
 from app.rag.llm import LLMClient
 from app.rag.types import EmbeddingError, LLMError, RagConfig
@@ -12,6 +13,11 @@ from app.services.repository import Repository
 
 DEFAULT_TITLE = "Percakapan baru"
 UPSTREAM_MESSAGE = "Layanan AI sedang tidak dapat dihubungi. Pertanyaan Anda tidak hilang — coba kirim lagi."
+
+# 228. P1 Cache hasil untuk dokumen & pertanyaan yang sama (TTL: 5 menit)
+_ANSWER_CACHE: dict[tuple[uuid.UUID, str, str | None], tuple[Answer, float]] = {}
+_CACHE_TTL = 300.0  # 5 minutes
+_MAX_CACHE = 500
 
 AGENT_MODEL_MAP: dict[str, str] = {
     # Web IDs - mapped to verified working 9router models
@@ -99,13 +105,24 @@ class ChatService:
             cleaned = agent_id.strip()
             target_model = AGENT_MODEL_MAP.get(cleaned.lower()) or (cleaned if "/" in cleaned else None)
 
-        try:
-            answer = answer_question(
-                question, chunks, self._llm, history, self._cfg.min_relevance, model=target_model, lang=lang
-            )
-        except LLMError:
-            # Nothing is persisted for a failed turn, so the user can simply retry.
-            raise UpstreamError(UPSTREAM_MESSAGE) from None
+        # 228. Check cache for identical (document, question, model) within TTL
+        cache_key = (doc.id, question.strip().lower(), target_model)
+        now = time.time()
+        cached = _ANSWER_CACHE.get(cache_key)
+
+        if cached and (now - cached[1]) < _CACHE_TTL:
+            answer = cached[0]
+        else:
+            try:
+                answer = answer_question(
+                    question, chunks, self._llm, history, self._cfg.min_relevance, model=target_model, lang=lang
+                )
+                if len(_ANSWER_CACHE) > _MAX_CACHE:
+                    _ANSWER_CACHE.clear()
+                _ANSWER_CACHE[cache_key] = (answer, now)
+            except LLMError:
+                # Nothing is persisted for a failed turn, so the user can simply retry.
+                raise UpstreamError(UPSTREAM_MESSAGE) from None
 
         user_msg = self._repo.add_message(user_id, session_id, "user", question, [])
         assistant_msg = self._repo.add_message(

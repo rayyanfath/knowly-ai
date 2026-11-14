@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import psycopg
@@ -147,6 +147,85 @@ class PostgresRepository:
                 "UPDATE users SET password_hash = %s, token_version = token_version + 1 WHERE id = %s",
                 (password_hash, user_id),
             )
+
+    def delete_user(self, user_id: uuid.UUID) -> list[str]:
+        """Deletes user and cascades to all documents, chunks, chats. Returns deleted document storage_keys."""
+        with self._pool.connection() as conn:
+            with conn.transaction():
+                rows = conn.execute(
+                    "SELECT storage_key FROM documents WHERE user_id = %s",
+                    (user_id,),
+                ).fetchall()
+                keys = [r["storage_key"] for r in rows]
+                conn.execute("DELETE FROM users WHERE id = %s", (user_id,))
+                return keys
+
+    def export_user_data(self, user_id: uuid.UUID) -> dict[str, Any]:
+        """Gathers all user personal data, documents metadata, chat sessions, and messages."""
+        with self._pool.connection() as conn:
+            user_row = conn.execute(
+                f"SELECT {_USER_COLS} FROM users WHERE id = %s",
+                (user_id,),
+            ).fetchone()
+            if not user_row:
+                return {}
+
+            docs = conn.execute(
+                f"SELECT {_DOC_COLS} FROM documents WHERE user_id = %s ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()
+
+            sessions = conn.execute(
+                "SELECT id, user_id, document_id, title, created_at FROM chat_sessions WHERE user_id = %s ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()
+
+            chats_data = []
+            for s in sessions:
+                msgs = conn.execute(
+                    "SELECT id, session_id, role, content, citations, created_at FROM chat_messages WHERE session_id = %s ORDER BY seq ASC",
+                    (s["id"],),
+                ).fetchall()
+                chats_data.append({
+                    "session_id": str(s["id"]),
+                    "document_id": str(s["document_id"]),
+                    "title": s["title"],
+                    "created_at": s["created_at"].isoformat() if s["created_at"] else None,
+                    "messages": [
+                        {
+                            "id": str(m["id"]),
+                            "role": m["role"],
+                            "content": m["content"],
+                            "citations": m["citations"],
+                            "created_at": m["created_at"].isoformat() if m["created_at"] else None,
+                        }
+                        for m in msgs
+                    ],
+                })
+
+            return {
+                "user": {
+                    "id": str(user_row["id"]),
+                    "email": user_row["email"],
+                    "tier": user_row.get("tier", "free"),
+                    "credits": user_row.get("credits_balance", 0),
+                    "created_at": user_row["created_at"].isoformat() if user_row["created_at"] else None,
+                },
+                "documents": [
+                    {
+                        "id": str(d["id"]),
+                        "filename": d["filename"],
+                        "size_bytes": d["size_bytes"],
+                        "page_count": d.get("page_count"),
+                        "chunk_count": d.get("chunk_count", 0),
+                        "status": d["status"],
+                        "created_at": d["created_at"].isoformat() if d["created_at"] else None,
+                    }
+                    for d in docs
+                ],
+                "conversations": chats_data,
+                "exported_at": datetime.now(timezone.utc).isoformat(),
+            }
 
     # ---- subscriptions & credits ----
     def decrement_user_credits(self, user_id: uuid.UUID, amount: int = 1) -> tuple[int, bool]:

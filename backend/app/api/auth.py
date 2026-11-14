@@ -265,3 +265,43 @@ def logout(response: Response, user: User = Depends(current_user), c: Container 
     c.auth.logout(user.id)  # invalidates all of this user's existing tokens
     response.delete_cookie(key="access_token")
     return response
+
+
+@router.delete("/me", status_code=200)
+def delete_account(
+    response: Response,
+    user: User = Depends(current_user),
+    c: Container = Depends(get_container),
+) -> dict[str, str]:
+    """149. P1 Hapus akun pengguna secara permanen beserta semua dokumen dan riwayatnya."""
+    storage_keys = c.auth.delete_account(user.id)
+    # Clean up physical files from storage
+    for key in storage_keys:
+        try:
+            c.documents._storage.delete(key)
+        except Exception:
+            pass
+    response.delete_cookie(key="access_token")
+    return {"message": "Akun dan seluruh dokumen/riwayat percakapan Anda telah berhasil dihapus secara permanen."}
+
+
+@router.get("/me/export")
+def export_user_data(
+    user: User = Depends(current_user),
+    c: Container = Depends(get_container),
+) -> Response:
+    """150. P1 Ekspor semua data pengguna (profil, metadata dokumen, riwayat chat) sesuai kepatuhan UU PDP/GDPR."""
+    import json
+    from datetime import datetime, timezone
+
+    data = c.auth.export_data(user.id)
+    content = json.dumps(data, indent=2, ensure_ascii=False)
+    filename = f"knowly-user-data-{user.email.split('@')[0]}-{datetime.now(timezone.utc).strftime('%Y%m%d')}.json"
+    return Response(
+        content=content,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "private, no-store",
+        },
+    )

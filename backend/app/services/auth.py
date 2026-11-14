@@ -213,6 +213,12 @@ class AuthService:
         """Invalidates every token issued to this user so far."""
         self._repo.bump_token_version(user_id)
 
+    def delete_account(self, user_id: uuid.UUID) -> list[str]:
+        return self._repo.delete_user(user_id)
+
+    def export_data(self, user_id: uuid.UUID) -> dict[str, Any]:
+        return self._repo.export_user_data(user_id)
+
     async def request_password_reset(
         self,
         email: str,

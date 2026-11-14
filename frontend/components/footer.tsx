@@ -160,6 +160,17 @@ export function Footer() {
                     business@knowlyai.my.id
                   </a>
                 </p>
+                <p>
+                  Instagram:{" "}
+                  <a
+                    href="https://instagram.com/knowlyai"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-zinc-700 hover:text-zinc-950 underline-offset-2 hover:underline transition-colors"
+                  >
+                    @knowlyai
+                  </a>
+                </p>
               </div>
             </div>
           </div>

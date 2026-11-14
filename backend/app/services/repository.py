@@ -29,6 +29,10 @@ class Repository(Protocol):
     def bump_token_version(self, user_id: uuid.UUID) -> None: ...
     def update_password(self, user_id: uuid.UUID, password_hash: str) -> None:
         """Updates user password and increments token_version to invalidate previous tokens."""
+    def delete_user(self, user_id: uuid.UUID) -> list[str]:
+        """Deletes user and cascades to all documents, chunks, chats. Returns deleted document storage_keys."""
+    def export_user_data(self, user_id: uuid.UUID) -> dict[str, Any]:
+        """Gathers all user personal data, documents metadata, chat sessions, and messages."""
 
     # subscriptions & credits
     def decrement_user_credits(self, user_id: uuid.UUID, amount: int = 1) -> tuple[int, bool]:
