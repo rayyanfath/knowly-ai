@@ -52,17 +52,24 @@ class OpenAICompatLLM:
     DEFAULT_FALLBACK_MODELS = [
         "claude-combobasah",
         "mantap",
-        "cx/gpt-6-luna",
-        "kr/qwen3-coder-next",
-        "kr/deepseek-3.2",
+        "ag/gemini-3.8-flash",
+        "ag/gemini-3.8-flash-high",
     ]
 
     def complete(self, system: str, user: str | list[dict[str, Any]], model: str | None = None) -> str:
-        primary_model = model or self.model
-        models_to_try = [primary_model]
-        for fb in self._fallback_models:
-            if fb not in models_to_try:
-                models_to_try.append(fb)
+        # If this endpoint is Google Generative Language API, enforce gemini-compatible models
+        if "generativelanguage.googleapis.com" in self.base_url:
+            candidate = model if (model and model.startswith("gemini")) else self.model
+            models_to_try = [candidate]
+            for fb in (self._fallback_models or ["gemini-flash-latest", "gemini-pro-latest"]):
+                if fb not in models_to_try:
+                    models_to_try.append(fb)
+        else:
+            primary_model = model or self.model
+            models_to_try = [primary_model]
+            for fb in self._fallback_models:
+                if fb not in models_to_try:
+                    models_to_try.append(fb)
 
         last_exc: Exception | None = None
         for current_model in models_to_try:
@@ -243,10 +250,18 @@ class LLMLoadBalancer:
 
         for endpoint in candidates:
             try:
-                logger.info("Routing LLM request to endpoint '%s' (model: %s)", endpoint.name, model or "default")
-                if model is not None:
+                # If endpoint is a secondary/fallback provider and the requested model was specific
+                # to another provider (e.g. 9router model sent to Gemini), use endpoint's configured model
+                req_model = model
+                if endpoint.priority > 1 and hasattr(endpoint.client, "base_url"):
+                    base = getattr(endpoint.client, "base_url", "")
+                    if "generativelanguage.googleapis.com" in base and req_model and not req_model.startswith("gemini"):
+                        req_model = getattr(endpoint.client, "model", None)
+
+                logger.info("Routing LLM request to endpoint '%s' (model: %s)", endpoint.name, req_model or "default")
+                if req_model is not None:
                     try:
-                        result = endpoint.client.complete(system, user, model=model)
+                        result = endpoint.client.complete(system, user, model=req_model)
                     except TypeError:
                         result = endpoint.client.complete(system, user)
                 else:

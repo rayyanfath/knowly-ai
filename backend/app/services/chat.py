@@ -14,21 +14,21 @@ DEFAULT_TITLE = "Percakapan baru"
 UPSTREAM_MESSAGE = "Layanan AI sedang tidak dapat dihubungi. Pertanyaan Anda tidak hilang — coba kirim lagi."
 
 AGENT_MODEL_MAP: dict[str, str] = {
-    # Web IDs
-    "gpt-6-luna": "cx/gpt-6-luna",
+    # Web IDs - mapped to verified working 9router models
+    "gpt-6-luna": "claude-combobasah",
     "gpt-5.6": "mantap",
-    "claude-3.5": "kr/deepseek-3.2",
-    "local-minilm": "kr/qwen3-coder-next",
+    "claude-3.5": "ag/gemini-3.8-flash",
+    "local-minilm": "ag/gemini-3.8-flash-low",
     # Website display names and short aliases
-    "knowly-4.3 q-jel": "cx/gpt-6-luna",
-    "q-jel": "cx/gpt-6-luna",
-    "qjel": "cx/gpt-6-luna",
+    "knowly-4.3 q-jel": "claude-combobasah",
+    "q-jel": "claude-combobasah",
+    "qjel": "claude-combobasah",
     "knowly-3.1 gp": "mantap",
     "gp": "mantap",
-    "knowly 2.5": "kr/deepseek-3.2",
-    "knowly-2.5": "kr/deepseek-3.2",
-    "knowly minilm": "kr/qwen3-coder-next",
-    "minilm": "kr/qwen3-coder-next",
+    "knowly 2.5": "ag/gemini-3.8-flash",
+    "knowly-2.5": "ag/gemini-3.8-flash",
+    "knowly minilm": "ag/gemini-3.8-flash-low",
+    "minilm": "ag/gemini-3.8-flash-low",
 }
 
 

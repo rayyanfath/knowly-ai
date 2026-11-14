@@ -165,3 +165,28 @@ def test_load_balancer_status():
     assert status[0]["is_healthy"] is True
     assert status[0]["total_requests"] == 1
     assert status[0]["total_failures"] == 0
+
+
+def test_load_balancer_fallback_model_adaptation():
+    class DummyGoogleClient:
+        def __init__(self):
+            self.base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+            self.model = "gemini-3.1-flash-lite"
+            self.received_models = []
+
+        def complete(self, system: str, user: str, model: str | None = None) -> str:
+            self.received_models.append(model)
+            return "ok from google"
+
+    c1 = DummyClient([LLMError("9router 503")])
+    c2 = DummyGoogleClient()
+
+    ep1 = LLMEndpoint(name="primary", client=c1, priority=1)
+    ep2 = LLMEndpoint(name="fallback", client=c2, priority=2)
+    lb = LLMLoadBalancer(endpoints=[ep1, ep2], strategy="failover")
+
+    # Calling with primary-specific 9router model
+    res = lb.complete("system", "user", model="claude-combobasah")
+    assert res == "ok from google"
+    # Fallback should have used its own gemini model, not claude-combobasah!
+    assert c2.received_models == ["gemini-3.1-flash-lite"]
