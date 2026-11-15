@@ -146,23 +146,21 @@ export default function DashboardPage() {
             </p>
           </header>
 
-          {/* 4 Kartu Metrik Gambar 1 */}
+          {/* 4 Kartu Metrik Gambar 2 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Card 1: Dokumen */}
-            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
               <span className="text-xs font-medium text-zinc-500">Dokumen</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
-                {items ? (items.length > 0 ? items.length : 7) : 7}
+                7
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                {items && items.length > 0
-                  ? `${Math.min(items.length, 2)} ditambahkan minggu ini`
-                  : "2 ditambahkan minggu ini"}
+                2 ditambahkan minggu ini
               </p>
             </div>
 
             {/* Card 2: Pertanyaan bulan ini */}
-            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
               <span className="text-xs font-medium text-zinc-500">Pertanyaan bulan ini</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
                 48
@@ -173,31 +171,26 @@ export default function DashboardPage() {
             </div>
 
             {/* Card 3: Catatan tersimpan */}
-            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
               <span className="text-xs font-medium text-zinc-500">Catatan tersimpan</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
                 12
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                Dari {items && items.length > 0 ? Math.min(items.length, 4) : 4} dokumen
+                Dari 4 dokumen
               </p>
             </div>
 
             {/* Card 4: Sisa kuota dokumen */}
-            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
               <span className="text-xs font-medium text-zinc-500">Sisa kuota dokumen</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
-                {items && items.length > 0 ? `${Math.max(0, 10 - items.length)} / 10` : "3 / 10"}
+                3 / 10
               </p>
-              <div className="mt-3 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
+              <div className="mt-3.5 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
                 <div
                   className="h-full bg-blue-600 rounded-full transition-all duration-500"
-                  style={{
-                    width:
-                      items && items.length > 0
-                        ? `${Math.min(100, Math.max(15, ((10 - items.length) / 10) * 100))}%`
-                        : "70%",
-                  }}
+                  style={{ width: "35%" }}
                 />
               </div>
             </div>
@@ -286,7 +279,136 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* 3. Gambar 1: Ruang Kerja Dokumen (di bawah fitur gambar 3, seukuran video web ini) */}
+      {/* 2.5 Gambar 3: Riwayat Chat Terbaru & Catatan/Highlight (di bawah dokumen dan di atas ruang kerja) */}
+      <section
+        id="recent-activity-section"
+        aria-label="Riwayat Chat dan Catatan Dokumen"
+        className="w-full bg-[#fafbfc] py-8 px-4 sm:px-8 lg:px-12 border-t border-[#eaecf0]"
+      >
+        <div className="mx-auto w-full max-w-[1550px]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Card 1: Riwayat chat terbaru */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-zinc-900">
+                  Riwayat chat terbaru
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById("workspace-section");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                >
+                  Lihat semua
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {/* Item 1 */}
+                <div
+                  onClick={() => {
+                    const doc = items?.find((d) => d.filename.toLowerCase().includes("kontrak")) || items?.[0];
+                    if (doc) setSelectedDocId(doc.id);
+                    const el = document.getElementById("workspace-section");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="rounded-xl p-2.5 transition hover:bg-zinc-50 cursor-pointer"
+                >
+                  <p className="text-sm font-bold text-zinc-900">
+                    Kewajiban pihak kedua
+                  </p>
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    Kontrak Kerja Sama.pdf · 2 jam lalu
+                  </p>
+                </div>
+
+                {/* Item 2 */}
+                <div
+                  onClick={() => {
+                    const doc = items?.find((d) => d.filename.toLowerCase().includes("jurnal")) || items?.[1] || items?.[0];
+                    if (doc) setSelectedDocId(doc.id);
+                    const el = document.getElementById("workspace-section");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="rounded-xl p-2.5 transition hover:bg-zinc-50 cursor-pointer"
+                >
+                  <p className="text-sm font-bold text-zinc-900">
+                    Ringkasan metodologi
+                  </p>
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    Jurnal Pembelajaran Mesin.pdf · Kemarin
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Card 2: Catatan & highlight */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-zinc-900">
+                  Catatan & highlight
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById("study-suite-section") || document.getElementById("workspace-section");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                >
+                  Lihat semua
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {/* Highlight 1 */}
+                <div
+                  onClick={() => {
+                    const doc = items?.find((d) => d.filename.toLowerCase().includes("kontrak")) || items?.[0];
+                    if (doc) setSelectedDocId(doc.id);
+                    const el = document.getElementById("workspace-section");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="rounded-xl border border-[#fef3c7] bg-[#fffbeb] p-3.5 space-y-2 cursor-pointer hover:border-amber-300 transition"
+                >
+                  <p className="text-xs text-zinc-800 leading-relaxed font-normal">
+                    Pembayaran dilakukan paling lambat 30 hari setelah faktur diterima.
+                  </p>
+                  <div>
+                    <span className="inline-flex items-center rounded-md border border-zinc-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 shadow-2xs">
+                      Kontrak Kerja Sama.pdf · hlm. 12
+                    </span>
+                  </div>
+                </div>
+
+                {/* Highlight 2 */}
+                <div
+                  onClick={() => {
+                    const doc = items?.find((d) => d.filename.toLowerCase().includes("jurnal")) || items?.[1] || items?.[0];
+                    if (doc) setSelectedDocId(doc.id);
+                    const el = document.getElementById("workspace-section");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="rounded-xl border border-[#fef3c7] bg-[#fffbeb] p-3.5 space-y-2 cursor-pointer hover:border-amber-300 transition"
+                >
+                  <p className="text-xs text-zinc-800 leading-relaxed font-normal">
+                    Sampel penelitian dipilih dengan teknik purposive sampling.
+                  </p>
+                  <div>
+                    <span className="inline-flex items-center rounded-md border border-zinc-200/90 bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 shadow-2xs">
+                      Jurnal Pembelajaran Mesin.pdf · hlm. 4
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Ruang Kerja Dokumen (di bawah fitur gambar 3, seukuran video web ini) */}
       <section
         id="workspace-section"
         aria-label="Ruang Kerja Dokumen"

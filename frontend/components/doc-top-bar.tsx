@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { UploadModal } from "@/components/modals/upload-modal";
 import { SubscriptionModal } from "@/components/modals/subscription-modal";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { NotchPill } from "@/components/notch-pill";
 import { api } from "@/lib/api";
 import { SubscriptionInfo } from "@/lib/schemas";
 import { useLanguage } from "@/hooks/use-language";
@@ -51,6 +52,9 @@ export function DocTopBar({ showModels }: { showModels?: boolean } = {}) {
 
   return (
     <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-[#eaecf0] bg-white px-3 sm:px-4 select-none">
+      {/* Notch Pill Dynamic Island (Mac notch style) */}
+      <NotchPill />
+
       {/* Left side: Brand Logo */}
       <div className="flex items-center gap-3">
         <Link

@@ -107,7 +107,7 @@ const SAMPLE_DOCS: (DocumentItem & { collection: string })[] = [
     page_count: 12,
     chunk_count: 24,
     status: "failed",
-    error_message: "PDF terkunci password",
+    error_message: "Pemrosesan terhenti sebelum selesai",
     created_at: "2026-11-15T10:00:00Z",
     updated_at: "2026-11-15T10:00:00Z",
   },
@@ -333,12 +333,11 @@ export function DocumentList({
                           </span>
                         )}
                         {doc.status === "failed" && (
-                          <span className="inline-flex items-center rounded-full bg-[#fdeeed] px-3 py-0.5 text-xs font-semibold text-[#d32f2f] border border-[#fccfcf]">
-                            {doc.error_message?.includes("password")
-                              ? "Gagal: PDF terkunci password"
-                              : doc.error_message
-                              ? `Gagal: ${doc.error_message.slice(0, 30)}`
-                              : "Gagal: PDF terkunci password"}
+                          <span
+                            title={doc.error_message || "Pemrosesan terhenti sebelum selesai"}
+                            className="inline-flex items-center rounded-full bg-[#fdeeed] px-3 py-0.5 text-xs font-semibold text-[#c5221f] border border-[#fccfcf]"
+                          >
+                            Gagal
                           </span>
                         )}
                         {doc.status === "uploading" && (
