@@ -59,6 +59,7 @@ export function DocumentWorkspace({
   const handleNewSession = async () => {
     try {
       const created = await api.createSession(doc.id);
+      window.dispatchEvent(new CustomEvent("knowly:sessions-updated"));
       setSessions((prev) => [created, ...prev]);
       setActiveSessionId(created.id);
     } catch {

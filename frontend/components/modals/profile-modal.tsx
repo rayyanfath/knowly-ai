@@ -46,17 +46,29 @@ export function ProfileModal({
     if (!isOpen) return;
 
     const controller = new AbortController();
-    api
-      .listDocuments({ limit: 1 }, controller.signal)
-      .then((data) => setDocCount(data.total))
-      .catch(() => {});
 
-    api
-      .listSessions(undefined, controller.signal)
-      .then((sessions) => setSessionCount(sessions.length))
-      .catch(() => {});
+    const fetchStats = () => {
+      api
+        .listDocuments({ limit: 1 }, controller.signal)
+        .then((data) => setDocCount(data.total))
+        .catch(() => {});
 
-    return () => controller.abort();
+      api
+        .listSessions(undefined, controller.signal)
+        .then((sessions) => setSessionCount(sessions.length))
+        .catch(() => {});
+    };
+
+    fetchStats();
+
+    window.addEventListener("knowly:sessions-updated", fetchStats);
+    window.addEventListener("knowly:documents-updated", fetchStats);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener("knowly:sessions-updated", fetchStats);
+      window.removeEventListener("knowly:documents-updated", fetchStats);
+    };
   }, [isOpen]);
 
   useEffect(() => {

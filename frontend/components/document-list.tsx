@@ -174,6 +174,7 @@ export function DocumentList({
     setDeletingId(docId);
     try {
       await api.deleteDocument(docId);
+      window.dispatchEvent(new CustomEvent("knowly:documents-updated"));
       onChanged();
     } catch (err) {
       console.error("Gagal menghapus dokumen:", err);

@@ -43,6 +43,7 @@ export function UploadZone({
     setErrors(problems);
     setUploading(false);
     if (inputRef.current) inputRef.current.value = "";
+    window.dispatchEvent(new CustomEvent("knowly:documents-updated"));
     onUploaded();
   }
 

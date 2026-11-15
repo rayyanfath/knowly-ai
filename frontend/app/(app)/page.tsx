@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Bot, ChevronDown, FileText, Search, Sparkles, Zap } from "lucide-react";
 import Link from "next/link";
 import { AsciiLogoShowcase } from "@/components/ascii-logo-showcase";
@@ -30,23 +30,42 @@ export default function DashboardPage() {
   const [sessionCount, setSessionCount] = useState<number>(0);
   const [usageStats, setUsageStats] = useState<UsageStats | null>(null);
 
+  const refreshAll = useCallback(() => {
+    refresh();
+    api
+      .listSessions()
+      .then((sessions) => setSessionCount(sessions.length))
+      .catch(() => {});
+    api
+      .getUsageStats()
+      .then(setUsageStats)
+      .catch(() => {});
+  }, [refresh]);
+
   useEffect(() => {
     const controller = new AbortController();
 
-    // Fetch total chat sessions (same as Profile Modal)
+    // Initial fetch of total chat sessions & usage stats (same as Profile Modal)
     api
       .listSessions(undefined, controller.signal)
       .then((sessions) => setSessionCount(sessions.length))
       .catch(() => {});
 
-    // Fetch usage stats (questions today, credits, limits)
     api
       .getUsageStats(controller.signal)
       .then(setUsageStats)
       .catch(() => {});
 
-    return () => controller.abort();
-  }, []);
+    const handleSync = () => refreshAll();
+    window.addEventListener("knowly:sessions-updated", handleSync);
+    window.addEventListener("knowly:documents-updated", handleSync);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener("knowly:sessions-updated", handleSync);
+      window.removeEventListener("knowly:documents-updated", handleSync);
+    };
+  }, [refreshAll]);
 
   // Extract first name from email: "rayyan12@gmail.com" → "Rayyan"
   const firstName = (() => {
@@ -248,7 +267,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Upload Dropzone Banner Gambar 1 */}
-          <UploadZone onUploaded={refresh} />
+          <UploadZone onUploaded={refreshAll} />
 
           {/* Section Lanjutkan Gambar 1 */}
           <div className="space-y-3 pt-2">
@@ -319,7 +338,7 @@ export default function DashboardPage() {
 
           <DocumentList
             items={items ?? []}
-            onChanged={refresh}
+            onChanged={refreshAll}
             filtered={Boolean(query || status)}
             onSelectDoc={(d) => {
               setSelectedDocId(d.id);
@@ -470,7 +489,7 @@ export default function DashboardPage() {
             doc={activeDoc}
             allDocs={items?.filter((d) => d.status === "ready") ?? []}
             onSelectDoc={(d) => setSelectedDocId(d.id)}
-            onDocumentUploaded={refresh}
+            onDocumentUploaded={refreshAll}
             className="h-[calc(100vh-3.5rem)] min-h-[650px] w-full"
           />
         ) : (

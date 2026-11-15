@@ -401,6 +401,7 @@ export function ChatPanel({
     try {
       if (!currentSessionId) {
         const created = await api.createSession(documentId);
+        window.dispatchEvent(new CustomEvent("knowly:sessions-updated"));
         currentSessionId = created.id;
         const allSessions = await api.listSessions(documentId);
         onSessionChange?.(created.id, allSessions);
