@@ -54,11 +54,11 @@ const AVAILABLE_MODELS: Record<
     desc: "Analisis kode program, arsitektur software, debugging & skrip",
     family: "qwen",
   },
-  gemini: {
-    id: "gemini-3.1-flash-lite",
-    name: "Google Gemini 3.1 Lite",
-    tag: "🛡️ High-Speed Failover",
-    desc: "Model pendukung stabil dan ringan untuk kueri cepat",
+  rei: {
+    id: "ag/gemini-3.8-flash-low",
+    name: "Knowly 7.9 REY",
+    tag: "⚡ High-Speed & Efficient",
+    desc: "Model gesit dan responsif untuk ringkasan dan kueri cepat",
     family: "gemini",
   },
 };
@@ -97,9 +97,12 @@ const MODEL_ALIASES: Record<string, string> = {
   qwen: "ven",
   coding: "ven",
 
-  "6": "gemini",
-  gemini: "gemini",
-  lite: "gemini",
+  "6": "rei",
+  rei: "rei",
+  rey: "rei",
+  "knowly-7.9": "rei",
+  gemini: "rei",
+  lite: "rei",
 
   auto: "auto",
   ensemble: "auto",
@@ -280,6 +283,52 @@ function extractTextFromPdf(buffer: Buffer): string {
 }
 
 // ==========================================
+// 5.5 Universal LLM Stream & JSON Response Parser
+// ==========================================
+function parseLLMResponse(rawText: string): string {
+  if (!rawText) return "";
+
+  // 1. Try standard single JSON
+  try {
+    const json = JSON.parse(rawText);
+    const content = json.choices?.[0]?.message?.content;
+    if (typeof content === "string" && content.trim()) {
+      return content.trim();
+    }
+  } catch {
+    // Not standard JSON, proceed to SSE stream parsing
+  }
+
+  // 2. Parse SSE chunks (data: {...})
+  if (rawText.includes("data:")) {
+    const parts: string[] = [];
+    const lines = rawText.split("\n");
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("data:") && !trimmed.startsWith("data: [DONE]")) {
+        const jsonStr = trimmed.slice(5).trim();
+        try {
+          const chunk = JSON.parse(jsonStr);
+          const delta = chunk.choices?.[0]?.delta?.content;
+          if (delta && typeof delta === "string") {
+            parts.push(delta);
+          } else if (chunk.choices?.[0]?.message?.content) {
+            parts.push(chunk.choices[0].message.content);
+          }
+        } catch {
+          // ignore malformed line
+        }
+      }
+    }
+    if (parts.length > 0) {
+      return parts.join("").trim();
+    }
+  }
+
+  return "";
+}
+
+// ==========================================
 // 6. Deep AI Ensemble Answering (>99% Accuracy)
 // ==========================================
 async function queryMultiModelEnsemble(params: {
@@ -294,13 +343,32 @@ async function queryMultiModelEnsemble(params: {
   // Build candidate models order based on user selection
   let candidateModelIds: string[] = [];
   if (modelKey === "auto") {
-    // Ensemble priority: Q-Jel (Reasoning) -> GP (Balanced) -> DeepSeek (Logic) -> Flash -> Coder
+    // Ensemble priority: Q-Jel (Ultra) -> GP (General) -> Flash -> REY (Speed)
     candidateModelIds = [
       "claude-combobasah",
       "mantap",
-      "kr/deepseek-3.2",
       "ag/gemini-3.8-flash",
+      "ag/gemini-3.8-flash-low",
+    ];
+  } else if (modelKey === "spark") {
+    candidateModelIds = [
+      "kr/deepseek-3.2",
+      "mantap",
+      "claude-combobasah",
+      "ag/gemini-3.8-flash",
+    ];
+  } else if (modelKey === "ven") {
+    candidateModelIds = [
       "kr/qwen3-coder-next",
+      "mantap",
+      "claude-combobasah",
+      "ag/gemini-3.8-flash",
+    ];
+  } else if (modelKey === "rei") {
+    candidateModelIds = [
+      "ag/gemini-3.8-flash-low",
+      "ag/gemini-3.8-flash",
+      "mantap",
     ];
   } else {
     const selected = AVAILABLE_MODELS[modelKey];
@@ -308,22 +376,33 @@ async function queryMultiModelEnsemble(params: {
       selected ? selected.id : "claude-combobasah",
       "mantap",
       "ag/gemini-3.8-flash",
+      "ag/gemini-3.8-flash-low",
     ];
   }
 
   const systemPrompt = `Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen cerdas yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.
-Prinsip Akurasi Tinggi (>99% Precision):
-1. Jika disediakan [DOKUMEN RUJUKAN], jawablah secara KETAT dan PRESISI berdasarkan isi dokumen tersebut. Jangan menambah informasi palsu atau berhalusinasi.
-2. Jika suatu informasi tidak tertera di dalam dokumen rujukan, katakan dengan jujur dan lugas bahwa informasi tersebut tidak ditemukan di berkas.
-3. Berikan rujukan nomor halaman, kutipan kunci, atau bab spesifik dari dokumen untuk memverifikasi setiap pernyataan.
-4. Untuk pertanyaan sains, matematika, atau logika, uraikan langkah demi langkah secara terstruktur dan formal.
-5. Gunakan format markdown tebal (**) pada konsep atau data kunci agar nyaman dibaca.
-6. Larangan keras menggunakan emoji berlebihan.
-7. Jika ditanya mengenai identitas pencipta atau pembuat Anda, WAJIB jawab bahwa Anda diciptakan dan dikembangkan oleh Rayyan Fathan Addani.`;
+Platform Web Resmi: https://www.knowly-ai.my.id
+
+Identitas & Prinsip Menjawab:
+1. Identitas & Pembuat: Anda diciptakan dan dikembangkan oleh Rayyan Fathan Addani. Jika pengguna bertanya tentang siapa yang membuat, menciptakan, atau mengembangkan Anda, jawab dengan tegas dan sopan bahwa Anda diciptakan oleh Rayyan Fathan Addani.
+2. Standar Kualitas Jawaban (Sama Persis Seperti di Website Resmi Knowly AI):
+   - Jawablah secara cerdas, mendalam, jelas, berbobot, dan mengalir natural.
+   - Berikan poin jawaban utama langsung di awal tanpa basa-basi berulang.
+   - Gunakan format Markdown yang rapi: gunakan huruf tebal (**) pada konsep/istilah kunci.
+   - Gunakan daftar poin atau penomoran untuk menjelaskan langkah atau analisis bertingkat.
+3. Penanganan Dokumen Rujukan (>99% Faktual):
+   - Jika disediakan [DOKUMEN RUJUKAN], jawablah secara KETAT dan PRESISI berdasarkan isi dokumen tersebut. Sertakan kutipan atau rujukan halaman/bab dari dokumen.
+   - Jika suatu informasi tidak tertera di dalam dokumen rujukan, nyatakan secara jujur dan lugas bahwa informasi tersebut tidak ditemukan dalam berkas.
+4. Pertanyaan Umum / Non-Dokumen:
+   - Jika pengguna bertanya tentang pengetahuan umum, sains, koding, riset, kalkulasi, atau mengobrol biasa tanpa dokumen, berikan jawaban yang komprehensif, cerdas, dan lengkap menggunakan kapabilitas AI Anda sekelas website Knowly AI.
+5. Rumus & Notasi Matematika/Sains:
+   - Gunakan sintaks LaTeX standar: $ ... $ untuk rumus inline, dan $$ ... $$ untuk persamaan baris terpisah.
+6. Pemrograman:
+   - Tulis kode yang bersih, efisien, dengan blok kode sintaks bahasa pemrograman yang sesuai.`;
 
   let userContent = prompt;
   if (documentContext && documentContext.text.length > 20) {
-    const docSnippet = documentContext.text.slice(0, 12000); // max 12k chars context
+    const docSnippet = documentContext.text.slice(0, 15000); // 15k chars context
     userContent = `[DOKUMEN RUJUKAN AKTIF]:
 Nama Berkas: ${documentContext.name}
 Isi Dokumen:
@@ -334,7 +413,7 @@ ${docSnippet}
 [PERTANYAAN PENGGUNA]:
 ${prompt}
 
-Instruksi: Jawab pertanyaan di atas berlandaskan DOKUMEN RUJUKAN AKTIF dengan akurasi maksimal. Sertakan kutipan atau bagian yang relevan.`;
+Instruksi: Jawab pertanyaan di atas berlandaskan DOKUMEN RUJUKAN AKTIF dengan akurasi maksimal (>99%). Sertakan kutipan atau bagian yang relevan.`;
   }
 
   for (const modelId of candidateModelIds) {
@@ -351,20 +430,19 @@ Instruksi: Jawab pertanyaan di atas berlandaskan DOKUMEN RUJUKAN AKTIF dengan ak
             { role: "system", content: systemPrompt },
             { role: "user", content: userContent },
           ],
-          max_tokens: 900,
-          temperature: 0.2, // low temperature for high precision & factual grounding
+          max_tokens: 1500,
+          temperature: 0.3,
         }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(20000),
       });
 
       if (res.ok) {
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content;
-        if (content && typeof content === "string" && content.trim().length > 0) {
-          // Find friendly name
+        const rawText = await res.text();
+        const content = parseLLMResponse(rawText);
+        if (content && content.length > 0) {
           const friendly =
             Object.values(AVAILABLE_MODELS).find((m) => m.id === modelId)?.name || modelId;
-          return { text: content.trim(), modelUsed: friendly };
+          return { text: content, modelUsed: friendly };
         }
       }
     } catch {
@@ -411,17 +489,17 @@ async function analyzeImage(token: string, fileId: string, caption?: string): Pr
             ],
           },
         ],
-        max_tokens: 1000,
+        max_tokens: 1500,
         temperature: 0.2,
       }),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(25000),
     });
 
     if (res.ok) {
-      const data = await res.json();
-      const content = data.choices?.[0]?.message?.content;
-      if (content && typeof content === "string") {
-        return content.trim();
+      const rawText = await res.text();
+      const content = parseLLMResponse(rawText);
+      if (content && content.length > 0) {
+        return content;
       }
     }
   } catch (err) {
@@ -578,7 +656,7 @@ export async function POST(request: Request) {
         `• *Semua Model LLM Terpasang*: Otomatis menggunakan *${activeModelName}*.\n` +
         "• *Akurasi >99%*: Jawaban berlandaskan data dokumen asli tanpa halusinasi.\n\n" +
         "⚙️ *Perintah Penting:*\n" +
-        "• `/model` — Ganti model LLM (Claude Q-Jel, Knowly SPARK, GP, Flash, Knowly VEN, dll.)\n" +
+        "• `/model` — Ganti model LLM (Q-Jel, GP, Flash, SPARK, VEN, REY, dll.)\n" +
         "• `/docs` — Cek berkas yang sedang aktif di memori bot\n" +
         "• `/reset` — Hapus memori berkas untuk mulai riset baru\n" +
         "• `/help` — Panduan lengkap penggunaan\n\n" +
@@ -600,7 +678,8 @@ export async function POST(request: Request) {
         "   - `/model gp` : Knowly 3.1 GP (Cepat & Serbabisa)\n" +
         "   - `/model flash` : Knowly 2.5 Flash (Konteks Panjang & Vision)\n" +
         "   - `/model spark` : Knowly 2.9 SPARK (Matematika & Logika Presisi)\n" +
-        "   - `/model ven` : Knowly 1.0 VEN (Koding & Rekayasa Sistem)\n\n" +
+        "   - `/model ven` : Knowly 1.0 VEN (Koding & Rekayasa Sistem)\n" +
+        "   - `/model rei` : Knowly 7.9 REY (Respons Kilat & Ringkasan)\n\n" +
         "3. *Perintah Lain:*\n" +
         "   - `/docs` : Cek status dokumen yang aktif\n" +
         "   - `/reset` : Bersihkan dokumen lama dari memori\n\n" +

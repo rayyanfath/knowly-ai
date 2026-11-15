@@ -70,18 +70,66 @@ async function sendWhatsAppMessage(
   }
 }
 
+function parseLLMResponse(rawText: string): string {
+  if (!rawText) return "";
+
+  try {
+    const json = JSON.parse(rawText);
+    const content = json.choices?.[0]?.message?.content;
+    if (typeof content === "string" && content.trim()) {
+      return content.trim();
+    }
+  } catch {
+    // SSE stream parsing
+  }
+
+  if (rawText.includes("data:")) {
+    const parts: string[] = [];
+    const lines = rawText.split("\n");
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("data:") && !trimmed.startsWith("data: [DONE]")) {
+        const jsonStr = trimmed.slice(5).trim();
+        try {
+          const chunk = JSON.parse(jsonStr);
+          const delta = chunk.choices?.[0]?.delta?.content;
+          if (delta && typeof delta === "string") {
+            parts.push(delta);
+          } else if (chunk.choices?.[0]?.message?.content) {
+            parts.push(chunk.choices[0].message.content);
+          }
+        } catch {
+          // ignore chunk error
+        }
+      }
+    }
+    if (parts.length > 0) {
+      return parts.join("").trim();
+    }
+  }
+
+  return "";
+}
+
 // 3. AI Query Responder
 async function queryAI(prompt: string): Promise<string> {
   const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
   const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
 
-  const systemPrompt =
-    "Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.\n" +
-    "Jawab pertanyaan pengguna secara informatif, cerdas, terstruktur, dan objektif.\n" +
-    "Jika ditanya siapa pembuat Anda, wajib jawab bahwa Anda diciptakan dan dikembangkan oleh Rayyan Fathan Addani.\n" +
-    "Hindari emoji berlebihan.";
+  const systemPrompt = `Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen cerdas yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.
+Platform Web Resmi: https://www.knowly-ai.my.id
 
-  const models = ["claude-combobasah", "mantap", "ag/gemini-3.8-flash"];
+Identitas & Prinsip Menjawab:
+1. Identitas & Pembuat: Anda diciptakan dan dikembangkan oleh Rayyan Fathan Addani. Jika pengguna bertanya tentang siapa yang membuat atau menciptakan Anda, jawab dengan tegas dan sopan bahwa Anda diciptakan oleh Rayyan Fathan Addani.
+2. Standar Kualitas Jawaban (Sama Persis Seperti di Website Resmi Knowly AI):
+   - Jawablah secara cerdas, mendalam, jelas, berbobot, dan mengalir natural.
+   - Berikan poin jawaban utama langsung di awal tanpa basa-basi berulang.
+   - Gunakan format teks tebal (*teks*) untuk WhatsApp pada istilah kunci.
+   - Gunakan daftar poin untuk menjelaskan langkah atau analisis bertingkat.
+3. Pertanyaan Umum / Non-Dokumen:
+   - Jawab pertanyaan seputar ilmu pengetahuan, coding, matematika, riset, atau obrolan umum dengan cerdas, solutif, dan komprehensif.`;
+
+  const models = ["claude-combobasah", "mantap", "ag/gemini-3.8-flash", "ag/gemini-3.8-flash-low"];
 
   for (const model of models) {
     try {
@@ -97,17 +145,17 @@ async function queryAI(prompt: string): Promise<string> {
             { role: "system", content: systemPrompt },
             { role: "user", content: prompt },
           ],
-          max_tokens: 600,
-          temperature: 0.5,
+          max_tokens: 1200,
+          temperature: 0.3,
         }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(20000),
       });
 
       if (res.ok) {
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content;
-        if (content && typeof content === "string") {
-          return content.trim();
+        const rawText = await res.text();
+        const content = parseLLMResponse(rawText);
+        if (content && content.length > 0) {
+          return content;
         }
       }
     } catch {
