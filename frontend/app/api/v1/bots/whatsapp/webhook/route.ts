@@ -57,7 +57,13 @@ async function sendWhatsAppMessage(
         text: { body: bodyText },
       }),
     });
-    return res.ok;
+    if (!res.ok) {
+      const errData = await res.text();
+      console.error("Meta WhatsApp send failed:", res.status, errData);
+      return false;
+    }
+    console.log("Meta WhatsApp message sent successfully to", recipient);
+    return true;
   } catch (err) {
     console.error("Failed to send WhatsApp message:", err);
     return false;
@@ -118,16 +124,28 @@ async function queryAI(prompt: string): Promise<string> {
 // 4. Meta Webhook Verification (GET)
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const mode = searchParams.get("hub.mode");
-  const token = searchParams.get("hub.verify_token");
-  const challenge = searchParams.get("hub.challenge");
+  const mode = (searchParams.get("hub.mode") || searchParams.get("mode") || "").trim().toLowerCase();
+  const token = (searchParams.get("hub.verify_token") || searchParams.get("verify_token") || "").trim();
+  const challenge = searchParams.get("hub.challenge") || searchParams.get("challenge") || "";
 
-  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || DEFAULT_VERIFY_TOKEN;
+  const expectedToken = (process.env.WHATSAPP_VERIFY_TOKEN || DEFAULT_VERIFY_TOKEN).trim();
 
   if (mode === "subscribe" && token === expectedToken) {
-    return new Response(challenge || "", {
+    return new Response(challenge, {
       status: 200,
-      headers: { "Content-Type": "text/plain" },
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+      },
+    });
+  }
+
+  // Also support manual browser checks or status probes
+  if (!mode && !token) {
+    return NextResponse.json({
+      status: "online",
+      service: "knowly_whatsapp_bot",
+      endpoint: "/api/v1/bots/whatsapp/webhook",
     });
   }
 
@@ -138,6 +156,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const data = await request.json();
+    console.log("Incoming WhatsApp webhook payload:", JSON.stringify(data));
 
     const token =
       process.env.WHATSAPP_TOKEN ||
