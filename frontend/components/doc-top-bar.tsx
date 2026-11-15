@@ -7,7 +7,7 @@ import { NotchPill } from "@/components/notch-pill";
 import { api } from "@/lib/api";
 import { SubscriptionInfo } from "@/lib/schemas";
 
-export function DocTopBar({ showModels }: { showModels?: boolean } = {}) {
+export function DocTopBar() {
   const [showUpload, setShowUpload] = useState(false);
   const [showSubscription, setShowSubscription] = useState(false);
   const [subInfo, setSubInfo] = useState<SubscriptionInfo | null>(null);
@@ -35,8 +35,8 @@ export function DocTopBar({ showModels }: { showModels?: boolean } = {}) {
   }, []);
 
   return (
-    <header className="relative flex h-14 shrink-0 items-center justify-center border-b border-[#eaecf0] bg-white px-3 sm:px-4 select-none">
-      {/* Notch Pill Dynamic Island: Mengintegrasikan elemen Gambar di Atas (Logo Knowly AI, Sensor, ID, Upgrade) */}
+    <>
+      {/* Notch Pill Dynamic Island (Floating directly at top center without white bar background) */}
       <NotchPill />
 
       {/* Upload Modal */}
@@ -57,6 +57,6 @@ export function DocTopBar({ showModels }: { showModels?: boolean } = {}) {
           api.getSubscription().then(setSubInfo).catch(() => {});
         }}
       />
-    </header>
+    </>
   );
 }

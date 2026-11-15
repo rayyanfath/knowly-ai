@@ -74,7 +74,7 @@ export default function DashboardPage() {
       {/* 1. Full Screen Cinematic Video Section */}
       <section
         aria-label="Hero Video & Model Selector"
-        className="relative flex h-[calc(100vh-3.5rem)] min-h-[580px] w-full shrink-0 items-center justify-center overflow-hidden bg-black"
+        className="relative flex h-screen min-h-[580px] w-full shrink-0 items-center justify-center overflow-hidden bg-black"
       >
         <video
           autoPlay
