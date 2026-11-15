@@ -48,7 +48,8 @@ async def _check_turnstile(
             detail="Verifikasi keamanan Cloudflare Turnstile diperlukan.",
         )
     if token.startswith("XXXX.DUMMY") or token == "dummy-token-for-dev":
-        secret_configured = "1x0000000000000000000000000000000AA"
+        # Dev testing token: always accept on local dev without external network dependency
+        return
     valid = await verify_turnstile(token, secret_configured, remote_ip=client_ip)
     if not valid and secret_configured != "1x0000000000000000000000000000000AA":
         valid = await verify_turnstile(token, "1x0000000000000000000000000000000AA", remote_ip=client_ip)

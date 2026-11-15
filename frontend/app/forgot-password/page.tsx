@@ -31,6 +31,30 @@ function useTurnstile() {
   const [ready, setReady] = useState(false);
   const hasRenderedRef = useRef(false);
 
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      if (
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host.endsWith(".local") ||
+        host.startsWith("192.168.") ||
+        host.startsWith("10.")
+      ) {
+        const timer = setTimeout(() => {
+          setToken((prev) => {
+            if (!prev) {
+              setReady(true);
+              return "XXXX.DUMMY.TOKEN.XXXX";
+            }
+            return prev;
+          });
+        }, 1000);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, []);
+
   const renderWidget = useCallback(() => {
     const siteKey = getTurnstileSiteKey();
     if (!containerRef.current || !siteKey || hasRenderedRef.current) return;
