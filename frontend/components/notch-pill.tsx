@@ -9,16 +9,14 @@ import { useLanguage } from "@/hooks/use-language";
  * NotchPill Component
  * Dynamic Island / NotchNook style pill for Knowly AI.
  *
- * Requirements:
- * - Standby (no mouse pointing at it): Only displays Logo emblem and "Knowly AI".
- * - Height: Extended downwards to 56px (reaching the boundary of the former white bar).
- * - Sisi atas rata dengan tepi layar (top: 0), sudut bawah membulat (radius 0 0 22px 22px).
- * - When mouse approaches (< 80px) or hovers: Smoothly expands horizontally from 165px to 385px.
- * - Reveals: Center camera sensor dot, Language Switcher (ID/EN), and Upgrade button.
- * - Q&A panel and Tabs removed.
+ * User Requirements:
+ * - Background: Pure white (#FFFFFF) with subtle border and modern shadow.
+ * - Text color: Black (text-zinc-950).
+ * - Position in standby: Both logo and "Knowly AI" are centered inside the pill.
+ * - Standby: Clean compact white pill (width ~165px, height 56px) flush with top edge.
+ * - Hover / approach (< 80px): Expands horizontally to 385px to reveal language and Upgrade controls.
  * - Distance detection with hysteresis (expand < 80px, collapse > 120px).
  * - Spring-like cubic-bezier(0.34, 1.56, 0.64, 1) transition.
- * - Respects prefers-reduced-motion (150ms fade).
  */
 export function NotchPill() {
   const { lang, setLang } = useLanguage();
@@ -114,61 +112,66 @@ export function NotchPill() {
       }}
       style={{
         fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-        // Standby is compact (165px) showing only Logo and Knowly AI.
-        // Expanded smoothly widens to 385px revealing language and Upgrade.
         width: isExpanded ? "min(385px, calc(100vw - 24px))" : "165px",
-        height: "56px", // Luas ke bawah sampai batas bg putih sebelumnya (56px)
+        height: "56px",
         borderRadius: "0 0 22px 22px",
-        backgroundColor: "#0B0B0D",
+        backgroundColor: "#FFFFFF", // Background putih sesuai permintaan
         boxShadow: isExpanded
-          ? "0 16px 44px rgba(0, 0, 0, 0.5)"
-          : "0 8px 24px rgba(0, 0, 0, 0.35)",
+          ? "0 16px 40px rgba(0, 0, 0, 0.14), 0 2px 10px rgba(0, 0, 0, 0.06)"
+          : "0 8px 24px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.04)",
         transition: prefersReducedMotion
           ? "width 150ms ease, box-shadow 150ms ease"
           : "width 400ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 300ms ease",
       }}
-      className="fixed top-0 left-1/2 -translate-x-1/2 z-50 text-white overflow-hidden select-none outline-none font-sans cursor-pointer group border-b border-x border-[#1E1E26]"
+      className="fixed top-0 left-1/2 -translate-x-1/2 z-50 text-zinc-950 overflow-hidden select-none outline-none font-sans cursor-pointer group border-b border-x border-[#e4e7ec] shadow-sm"
     >
-      <div className="flex h-full w-full items-center justify-between px-3.5 gap-2.5">
-        {/* Left: Always Visible Logo & "Knowly AI" (Standby & Expanded) */}
+      <div
+        className={`flex h-full w-full items-center ${
+          isExpanded ? "justify-between px-4" : "justify-center px-3"
+        } gap-2.5 transition-all duration-300`}
+      >
+        {/* Center in Standby: Logo Emblem & Teks "Knowly AI" Warna Hitam */}
         <Link
           href="/"
           onClick={(e) => e.stopPropagation()}
-          className="flex items-center gap-2 transition-transform hover:scale-105 active:scale-95 shrink-0"
+          className="flex items-center justify-center gap-2 transition-transform hover:scale-105 active:scale-95 shrink-0"
           title="Knowly AI - Beranda"
         >
           <img
             src="/knowly-emblem-transparent.png"
             alt="Knowly AI"
-            className="h-6 w-6 object-contain drop-shadow"
+            className="h-6 w-6 object-contain drop-shadow-xs"
           />
-          <span className="font-extrabold text-[13px] tracking-tight text-white whitespace-nowrap">
+          <span className="font-extrabold text-[13.5px] tracking-tight text-zinc-950 whitespace-nowrap">
             Knowly AI
           </span>
         </Link>
 
-        {/* Center: Camera sensor dot (revealed when expanding) */}
-        <span
-          style={{
-            opacity: isExpanded ? 1 : 0,
-            transform: isExpanded ? "scale(1)" : "scale(0.5)",
-            transition: "opacity 200ms ease, transform 200ms ease",
-          }}
-          className="h-2 w-2 rounded-full bg-[#1A1A22] ring-1 ring-[#2C2C36] shrink-0 pointer-events-none"
-          aria-hidden="true"
-        />
+        {/* Center: Camera sensor dot (hanya saat expanded) */}
+        {isExpanded && (
+          <span
+            style={{
+              opacity: isExpanded ? 1 : 0,
+              transform: isExpanded ? "scale(1)" : "scale(0.5)",
+              transition: "opacity 200ms ease, transform 200ms ease",
+            }}
+            className="h-2 w-2 rounded-full bg-zinc-300 ring-1 ring-zinc-400/40 shrink-0 pointer-events-none"
+            aria-hidden="true"
+          />
+        )}
 
-        {/* Right: Actions (Language & Upgrade) - Revealed smoothly when mouse approaches/hovers */}
+        {/* Right: Actions (Language & Upgrade) saat kursor mendekat / hover */}
         <div
           style={{
             opacity: isExpanded ? 1 : 0,
+            display: isExpanded ? "flex" : "none",
             transform: isExpanded ? "translateX(0)" : "translateX(10px)",
             pointerEvents: isExpanded ? "auto" : "none",
             transition: isExpanded
               ? "opacity 220ms ease 100ms, transform 220ms ease 100ms"
               : "opacity 120ms ease, transform 120ms ease",
           }}
-          className="flex items-center gap-1.5 shrink-0"
+          className="items-center gap-1.5 shrink-0"
         >
           {/* Language Toggle ID / EN */}
           <button
@@ -178,11 +181,11 @@ export function NotchPill() {
               setLang(lang === "id" ? "en" : "id");
             }}
             title="Pilih Bahasa"
-            className="flex h-7 items-center gap-1 rounded-lg bg-[#18181D] hover:bg-[#24242C] border border-[#262630] px-2 text-[10.5px] font-bold text-zinc-300 hover:text-white transition shadow-2xs"
+            className="flex h-7 items-center gap-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 px-2 text-[10.5px] font-bold text-zinc-800 transition shadow-2xs"
           >
-            <Globe className="h-3.5 w-3.5 text-zinc-400" />
+            <Globe className="h-3.5 w-3.5 text-zinc-500" />
             <span>{lang.toUpperCase()}</span>
-            <span className="text-[8px] text-zinc-500 font-mono">▼</span>
+            <span className="text-[8px] text-zinc-400 font-mono">▼</span>
           </button>
 
           {/* Upgrade Button */}
@@ -190,7 +193,7 @@ export function NotchPill() {
             href="/subscriptions"
             onClick={(e) => e.stopPropagation()}
             title="Tingkatkan Paket & Kuota AI (Upgrade)"
-            className="flex h-7 items-center rounded-lg border border-amber-300/40 bg-gradient-to-r from-amber-400/20 to-amber-500/30 px-2.5 text-[10.5px] font-extrabold text-amber-200 hover:text-white hover:border-amber-300 shadow-2xs transition active:scale-95 shrink-0"
+            className="flex h-7 items-center rounded-lg border border-amber-300/80 bg-gradient-to-r from-amber-50 to-amber-100/90 px-2.5 text-[10.5px] font-extrabold text-amber-950 hover:bg-amber-100 hover:border-amber-400 shadow-2xs transition active:scale-95 shrink-0"
           >
             Upgrade
           </Link>
