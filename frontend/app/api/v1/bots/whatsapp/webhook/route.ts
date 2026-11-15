@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const DEFAULT_VERIFY_TOKEN = "knowly_whatsapp_verify_token";
 
@@ -161,6 +162,38 @@ Identitas & Prinsip Menjawab:
     } catch {
       continue;
     }
+  }
+
+  // Fallback to Google Gemini directly if 9router models are temporarily unavailable
+  try {
+    const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "AQ.Ab8RN6LqSL7LUllahbKgADf0gT4tQUH96DPEzHspBjxZtjMUVg";
+    const googleRes = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${googleApiKey}`,
+      },
+      body: JSON.stringify({
+        model: "gemini-3.1-flash-lite",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: prompt },
+        ],
+        max_tokens: 1200,
+        temperature: 0.3,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (googleRes.ok) {
+      const gData = await googleRes.json();
+      const content = gData.choices?.[0]?.message?.content;
+      if (typeof content === "string" && content.trim().length > 0) {
+        return content.trim();
+      }
+    }
+  } catch (gErr) {
+    console.error("whatsapp_google_fallback_failed", gErr);
   }
 
   return (

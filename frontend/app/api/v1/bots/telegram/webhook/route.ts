@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import zlib from "zlib";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const DEFAULT_TELEGRAM_TOKEN = "8959689195:AAEj34vpfPVDsHr1_vAALxv6HuQqj_2UAx4";
 
@@ -450,6 +451,38 @@ Instruksi: Jawab pertanyaan di atas berlandaskan DOKUMEN RUJUKAN AKTIF dengan ak
     }
   }
 
+  // Fallback to Google Gemini directly if 9router models are temporarily unavailable
+  try {
+    const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "AQ.Ab8RN6LqSL7LUllahbKgADf0gT4tQUH96DPEzHspBjxZtjMUVg";
+    const googleRes = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${googleApiKey}`,
+      },
+      body: JSON.stringify({
+        model: "gemini-3.1-flash-lite",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userContent },
+        ],
+        max_tokens: 1500,
+        temperature: 0.3,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+
+    if (googleRes.ok) {
+      const gData = await googleRes.json();
+      const content = gData.choices?.[0]?.message?.content;
+      if (typeof content === "string" && content.trim().length > 0) {
+        return { text: content.trim(), modelUsed: "Knowly 7.9 REY (Google Engine)" };
+      }
+    }
+  } catch (gErr) {
+    console.error("google_fallback_failed", gErr);
+  }
+
   return {
     text:
       `Terkait pertanyaan Anda: "${prompt}", sistem telah menganalisis materi.\n\n` +
@@ -464,23 +497,30 @@ Instruksi: Jawab pertanyaan di atas berlandaskan DOKUMEN RUJUKAN AKTIF dengan ak
 async function analyzeImage(token: string, fileId: string, caption?: string): Promise<string> {
   const { buffer } = await downloadTelegramFile(token, fileId);
   const base64Img = buffer.toString("base64");
-  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
-  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
 
   const promptText = caption?.trim()
-    ? `Analisis gambar ini dan jawab pertanyaan berikut secara presisi: "${caption}"`
-    : `Ekstrak dan jelaskan secara detail semua teks, diagram, tabel, dan isi informasi dari gambar ini dengan akurasi tinggi.`;
+    ? `Instruksi Pengguna: "${caption}"\n\nTugas: Segera analisis gambar tersebut dan jawab instruksi/pertanyaan pengguna di atas secara langsung, lengkap, tuntas, dan akurat (>99% akurasi). Jika berupa soal matematika atau sains, berikan langkah-langkah penyelesaian rinci beserta rumus berformat LaTeX ($...$ dan $$...$$). Jangan minta pengguna menunggu atau mengulang pertanyaan.`
+    : `Ekstrak dan jelaskan secara detail semua teks, diagram, tabel, dan isi informasi dari gambar ini dengan akurasi tinggi (>99%). Gunakan format markdown dan LaTeX jika terdapat rumus matematika/sains.`;
+
+  const systemPrompt = `Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen cerdas yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.
+Platform Web: https://www.knowly-ai.my.id
+Jawablah secara cerdas, mendalam, jelas, berbobot, terstruktur rapi dengan Markdown dan LaTeX ($...$ dan $$...$$).`;
+
+  // 1. Primary High-Speed Vision Engine: Google Gemini Flash (3.8 / 3.1)
+  const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "AQ.Ab8RN6LqSL7LUllahbKgADf0gT4tQUH96DPEzHspBjxZtjMUVg";
+  const googleBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
   try {
-    const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+    const res = await fetch(googleBaseUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${googleApiKey}`,
       },
       body: JSON.stringify({
-        model: "ag/gemini-3.8-flash",
+        model: "gemini-3.1-flash-lite",
         messages: [
+          { role: "system", content: systemPrompt },
           {
             role: "user",
             content: [
@@ -489,24 +529,67 @@ async function analyzeImage(token: string, fileId: string, caption?: string): Pr
             ],
           },
         ],
-        max_tokens: 1500,
+        max_tokens: 2500,
         temperature: 0.2,
       }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (res.ok) {
-      const rawText = await res.text();
-      const content = parseLLMResponse(rawText);
-      if (content && content.length > 0) {
-        return content;
+      const data = await res.json();
+      const content = data.choices?.[0]?.message?.content;
+      if (typeof content === "string" && content.trim().length > 0) {
+        return content.trim();
       }
     }
   } catch (err) {
-    console.error("vision_analysis_error", err);
+    console.error("google_vision_failed, trying 9router fallback", err);
   }
 
-  return "⚠️ Gambar berhasil diunduh namun analisis visual membutuhkan waktu lebih lama. Coba kirimkan pertanyaan spesifik tentang gambar tersebut.";
+  // 2. Secondary Vision Engine: 9router
+  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
+  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
+  const fallbackModels = ["claude-combobasah", "ag/gemini-3.8-flash"];
+
+  for (const model of fallbackModels) {
+    try {
+      const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: promptText },
+                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64Img}` } },
+              ],
+            },
+          ],
+          max_tokens: 2000,
+          temperature: 0.2,
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+
+      if (res.ok) {
+        const rawText = await res.text();
+        const content = parseLLMResponse(rawText);
+        if (content && content.length > 0) {
+          return content;
+        }
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return "⚠️ Gambar berhasil diunduh namun server pemrosesan visual sedang sibuk. Silakan coba kirimkan kembali gambar Anda.";
 }
 
 // ==========================================
@@ -544,7 +627,7 @@ export async function POST(request: Request) {
     if (message.photo && Array.isArray(message.photo) && message.photo.length > 0) {
       await sendChatAction(token, chatId, "typing");
       const bestPhoto = message.photo[message.photo.length - 1];
-      const caption = message.caption;
+      const caption = (message.caption || "").trim();
 
       await sendTelegramMessage(token, chatId, "🔍 _Menganalisis foto/dokumen visual dengan model Vision AI..._");
       const imageResult = await analyzeImage(token, bestPhoto.file_id, caption);
@@ -558,10 +641,18 @@ export async function POST(request: Request) {
         uploadedAt: Date.now(),
       };
 
-      const reply =
-        `🖼️ *Hasil Analisis Dokumen Visual / Gambar:*\n\n` +
-        `${imageResult}\n\n` +
-        `💡 _Teks di atas telah disimpan sebagai dokumen aktif. Anda bisa langsung bertanya apa saja seputar gambar ini!_`;
+      let reply = "";
+      if (caption) {
+        reply =
+          `🤖 *Jawaban Analisis Visual:*\n\n` +
+          `${imageResult}\n\n` +
+          `💡 _Gambar telah tersimpan di sesi aktif. Anda dapat langsung bertanya seputar materi tersebut kapan saja._`;
+      } else {
+        reply =
+          `🖼️ *Hasil Analisis Dokumen Visual:*\n\n` +
+          `${imageResult}\n\n` +
+          `💡 _Teks di atas telah disimpan sebagai dokumen aktif. Silakan ajukan pertanyaan spesifik seputar gambar ini!_`;
+      }
 
       await sendTelegramMessage(token, chatId, reply);
       return NextResponse.json({ status: "photo_analyzed" });
