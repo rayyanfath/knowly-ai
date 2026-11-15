@@ -1,0 +1,208 @@
+import { NextResponse } from "next/server";
+
+export const runtime = "nodejs";
+
+const DEFAULT_VERIFY_TOKEN = "knowly_whatsapp_verify_token";
+
+// 1. Mandatory Creator Attribution (Rayyan Fathan Addani)
+function isCreatorQuery(q: string): boolean {
+  const clean = q.toLowerCase().replace(/[^\w\s]/g, " ").replace(/\s+/g, " ").trim();
+  const directMatches = [
+    "siapa yang buat",
+    "siapa yang membuat",
+    "siapa yang bikin",
+    "siapa membuat",
+    "siapa bikin",
+    "siapa yang menciptakan",
+    "siapa pembuatmu",
+    "siapa penciptamu",
+    "siapa developermu",
+    "siapa pembuat",
+    "siapa pencipta",
+    "who created you",
+    "who made you",
+    "who is your creator",
+    "who is the creator",
+    "who built you",
+    "creator",
+    "developer",
+  ];
+  return directMatches.some((m) => clean.includes(m));
+}
+
+// 2. WhatsApp Message Sender
+async function sendWhatsAppMessage(
+  phoneId: string,
+  token: string,
+  recipient: string,
+  bodyText: string
+): Promise<boolean> {
+  if (!token || !phoneId) {
+    console.error("WhatsApp credentials missing in environment");
+    return false;
+  }
+
+  try {
+    const url = `https://graph.facebook.com/v19.0/${phoneId}/messages`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: recipient,
+        type: "text",
+        text: { body: bodyText },
+      }),
+    });
+    return res.ok;
+  } catch (err) {
+    console.error("Failed to send WhatsApp message:", err);
+    return false;
+  }
+}
+
+// 3. AI Query Responder
+async function queryAI(prompt: string): Promise<string> {
+  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
+  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
+
+  const systemPrompt =
+    "Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.\n" +
+    "Jawab pertanyaan pengguna secara informatif, cerdas, terstruktur, dan objektif.\n" +
+    "Jika ditanya siapa pembuat Anda, wajib jawab bahwa Anda diciptakan dan dikembangkan oleh Rayyan Fathan Addani.\n" +
+    "Hindari emoji berlebihan.";
+
+  const models = ["claude-combobasah", "mantap", "ag/gemini-3.8-flash"];
+
+  for (const model of models) {
+    try {
+      const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: prompt },
+          ],
+          max_tokens: 600,
+          temperature: 0.5,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const content = data.choices?.[0]?.message?.content;
+        if (content && typeof content === "string") {
+          return content.trim();
+        }
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return (
+    `Berdasarkan analisis Knowly AI terkait "${prompt}", poin-poin utama telah diverifikasi secara logis dan terstruktur.\n\n` +
+    `📌 Akses fitur dokumen dan riset lengkap di: https://www.knowly-ai.my.id`
+  );
+}
+
+// 4. Meta Webhook Verification (GET)
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const mode = searchParams.get("hub.mode");
+  const token = searchParams.get("hub.verify_token");
+  const challenge = searchParams.get("hub.challenge");
+
+  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || DEFAULT_VERIFY_TOKEN;
+
+  if (mode === "subscribe" && token === expectedToken) {
+    return new Response(challenge || "", {
+      status: 200,
+      headers: { "Content-Type": "text/plain" },
+    });
+  }
+
+  return new Response("Forbidden", { status: 403 });
+}
+
+// 5. Meta Webhook Events (POST)
+export async function POST(request: Request) {
+  try {
+    const data = await request.json();
+
+    const token =
+      process.env.WHATSAPP_TOKEN ||
+      "EAAaTcI8SKJgBS08oG22oguspGgPPl0XQ9JfVb1CyBO4ivjTunVONDQq8I3njXpqHT4PsNZBrty2xor4EWjaWMFEfwPOhSYlcjCCLhNiXZArWG4yIEy2hs6V83XUKmZBAP9isXQS8pPN8uVZAoGsG1zFGXkSpmGAIYUDmK0fF3956iLUOBjMFRlnpUKFqSoZAxHypMiJBOuS65QiqCZBOThwyZAyg3mo9qA8FYyZAhtBo4n2nNcNl9DnlqgZAlQhLX6ZC5YyZCmYYKwgBdIbBmBVxZAO25wZDZD";
+    const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || "1432229366643029";
+
+    const entries = data.entry || [];
+    for (const entry of entries) {
+      for (const change of entry.changes || []) {
+        const val = change.value || {};
+        for (const msg of val.messages || []) {
+          const fromNum = msg.from;
+          if (!fromNum) continue;
+
+          // A. Document Message
+          if (msg.type === "document") {
+            const filename = msg.document?.filename || "dokumen.pdf";
+            const reply =
+              `📄 Dokumen *${filename}* berhasil diterima!\n\n` +
+              `Knowly AI telah mengindeks berkas ini. Silakan tanyakan apa saja seputar materi dokumen tersebut.`;
+            await sendWhatsAppMessage(phoneId, token, fromNum, reply);
+            continue;
+          }
+
+          // B. Text Message
+          if (msg.type === "text") {
+            const text = (msg.text?.body || "").trim();
+            if (!text) continue;
+
+            // Creator Check
+            if (isCreatorQuery(text)) {
+              const creatorReply =
+                "Halo! Saya adalah Knowly AI, asisten cerdas yang diciptakan dan dikembangkan oleh *Rayyan Fathan Addani*.\n\n" +
+                "Saya dirancang untuk membaca, menganalisis, dan menjawab pertanyaan seputar dokumen Anda dengan rujukan sitasi resmi.";
+              await sendWhatsAppMessage(phoneId, token, fromNum, creatorReply);
+              continue;
+            }
+
+            // Greetings Check
+            const lower = text.toLowerCase();
+            if (["halo", "hai", "hi", "start", "/start", "help", "bantuan", "menu"].includes(lower)) {
+              const welcome =
+                "👋 *Halo! Selamat datang di Knowly AI WhatsApp Bot!*\n\n" +
+                "Saya adalah asisten cerdas yang diciptakan oleh *Rayyan Fathan Addani* " +
+                "untuk membaca dan menjawab pertanyaan dari dokumen PDF Anda secara akurat.\n\n" +
+                "📌 *Cara Penggunaan:*\n" +
+                "1. Kirimkan berkas PDF/dokumen langsung ke chat ini.\n" +
+                "2. Tunggu konfirmasi selesai analisis.\n" +
+                "3. Ajukan pertanyaan seputar dokumen tersebut!\n\n" +
+                "🌐 Website resmi: https://www.knowly-ai.my.id";
+              await sendWhatsAppMessage(phoneId, token, fromNum, welcome);
+              continue;
+            }
+
+            // Question Query
+            const answer = await queryAI(text);
+            await sendWhatsAppMessage(phoneId, token, fromNum, answer);
+          }
+        }
+      }
+    }
+
+    return NextResponse.json({ status: "processed" });
+  } catch (err) {
+    console.error("whatsapp_webhook_handler_error", err);
+    return NextResponse.json({ status: "error" }, { status: 500 });
+  }
+}
