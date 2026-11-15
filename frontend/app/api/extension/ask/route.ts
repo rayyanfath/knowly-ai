@@ -151,7 +151,10 @@ async function askAIReasoningEngine(params: {
   const { question, pageTitle, pageUrl, pageContent } = params;
 
   const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
-  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
+  const apiKey = process.env.LLM_API_KEY || "";
+  if (!apiKey) {
+    return null;
+  }
 
   const candidateModels = [
     "claude-combobasah",

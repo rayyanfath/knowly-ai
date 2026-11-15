@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.deps import Container, current_user, get_container, limit_by_user
+from app.api.deps import Container, current_user, get_container, limit_by_ip, limit_by_user, limit_by_user_and_ip
 from app.domain import ChatSession, User
 from app.services.repository import InsufficientCredits
 from app.schemas.api import (
@@ -51,7 +51,7 @@ def list_messages(
 def send_message(
     session_id: uuid.UUID,
     body: SendMessageRequest,
-    user: User = Depends(limit_by_user("chat")),
+    user: User = Depends(limit_by_user_and_ip("chat")),
     c: Container = Depends(get_container),
 ) -> SendMessageResponse:
     try:
@@ -76,7 +76,7 @@ def send_message(
 @router.post("/sessions/{session_id}/share")
 def share_session(
     session_id: uuid.UUID,
-    user: User = Depends(current_user),
+    user: User = Depends(limit_by_user_and_ip("chat")),
     c: Container = Depends(get_container),
 ) -> dict[str, str]:
     """151. P2 Bagikan percakapan via tautan privat/publik tanpa membocorkan dokumen asli."""
@@ -97,7 +97,7 @@ def share_session(
     return {"token": token, "share_url": share_url}
 
 
-@router.get("/shared/{token}")
+@router.get("/shared/{token}", dependencies=[Depends(limit_by_ip("chat"))])
 def get_shared_session(
     token: str,
     c: Container = Depends(get_container),

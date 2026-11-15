@@ -66,7 +66,16 @@ def validate_document_bytes(data: bytes, filename: str, max_bytes: int) -> None:
         )
 
     # Reject binary executables / suspicious magic headers immediately
-    if data.startswith(b"MZ") or data.startswith(b"\x7fELF") or data.startswith(b"\xca\xfe\xba\xbe"):
+    exec_headers = (
+        b"MZ",                     # Windows PE (.exe, .dll, .sys)
+        b"\x7fELF",                # Linux ELF
+        b"\xca\xfe\xba\xbe",        # Java .class / Mach-O Fat
+        b"\xfe\xed\xfa\xce",        # Mach-O 32-bit
+        b"\xfe\xed\xfa\xcf",        # Mach-O 64-bit
+        b"\xce\xfa\xed\xfe",        # Mach-O reverse 32-bit
+        b"\xcf\xfa\xed\xfe",        # Mach-O reverse 64-bit
+    )
+    if any(data.startswith(h) for h in exec_headers):
         raise ExtractionError("Berkas biner/program yang dapat dieksekusi dilarang.")
 
     lower = filename.lower()
@@ -130,12 +139,19 @@ def _paginate_text(text: str, max_pages: int) -> list[PageText]:
     return [PageText(page_number=i + 1, text=p) for i, p in enumerate(pages)]
 
 
+def _safe_xml_parse(xml_bytes: bytes) -> ET.Element:
+    """Safely parse XML bytes, rejecting DTD entity expansion / XXE attacks."""
+    if b"<!DOCTYPE" in xml_bytes or b"<!ENTITY" in xml_bytes:
+        raise ExtractionError("Berkas dokumen mengandung entitas XML tidak aman (DTD/ENTITY).")
+    return ET.fromstring(xml_bytes)
+
+
 def _extract_docx(data: bytes, max_pages: int) -> list[PageText]:
     """Extracts text paragraphs from a Word .docx file via standard library."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
             xml_content = z.read("word/document.xml")
-        tree = ET.fromstring(xml_content)
+        tree = _safe_xml_parse(xml_content)
         ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
         paragraphs: list[str] = []
         for p in tree.iterfind(".//w:p", ns):
@@ -176,7 +192,7 @@ def _extract_pptx(data: bytes, max_pages: int) -> list[PageText]:
 
             for idx, slide_path in enumerate(slide_names, start=1):
                 xml_content = z.read(slide_path)
-                tree = ET.fromstring(xml_content)
+                tree = _safe_xml_parse(xml_content)
                 texts = [node.text for node in tree.iterfind(".//a:t", ns) if node.text]
                 slide_text = " ".join("".join(texts).split()).strip()
                 if not slide_text:

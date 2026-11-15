@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.api.deps import Container, current_user, get_container, limit_by_user
+from app.api.deps import Container, current_user, get_container, limit_by_user, limit_by_user_and_ip
 from app.domain import User
 from app.schemas.api import (
     InvoiceResponse,
@@ -71,7 +71,7 @@ def get_my_subscription(
 @router.post("/upgrade", response_model=UpgradeSubscriptionResponse)
 def upgrade_subscription(
     body: UpgradeSubscriptionRequest,
-    user: User = Depends(limit_by_user("auth")),
+    user: User = Depends(limit_by_user_and_ip("auth")),
     c: Container = Depends(get_container),
 ) -> UpgradeSubscriptionResponse:
     """Safely upgrades, downgrades, or activates a subscription tier for the user."""
@@ -137,7 +137,7 @@ def get_usage_stats(
 
 @router.post("/refill", response_model=SubscriptionInfoResponse)
 def refill_credits(
-    user: User = Depends(limit_by_user("auth")),
+    user: User = Depends(limit_by_user_and_ip("auth")),
     c: Container = Depends(get_container),
 ) -> SubscriptionInfoResponse:
     """Refills user quota according to their tier."""
@@ -152,7 +152,7 @@ def refill_credits(
 def get_qris_session(
     tier: str = "pro",
     billing_cycle: str = "monthly",
-    user: User = Depends(current_user),
+    user: User = Depends(limit_by_user_and_ip("auth")),
 ) -> dict[str, Any]:
     """Generates an official Bank Indonesia / ASPI compliant dynamic QRIS session.
 
@@ -214,7 +214,7 @@ def check_qris_status(
 @router.post("/qris/simulate-payment")
 def simulate_qris_payment(
     body: dict[str, Any],
-    user: User = Depends(limit_by_user("auth")),
+    user: User = Depends(limit_by_user_and_ip("auth")),
     c: Container = Depends(get_container),
 ) -> dict[str, Any]:
     """Verifies or handles callback payment for a QRIS session and activates subscription."""
@@ -255,7 +255,7 @@ def simulate_qris_payment(
 @router.post("/doku/checkout")
 def create_doku_checkout(
     body: dict[str, Any],
-    user: User = Depends(limit_by_user("auth")),
+    user: User = Depends(limit_by_user_and_ip("auth")),
 ) -> dict[str, Any]:
     """Generates an official DOKU payment session with Client ID and Secret Key signing."""
     target_tier = body.get("tier", "pro").lower()

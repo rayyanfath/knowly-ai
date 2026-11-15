@@ -103,3 +103,48 @@ def test_auth_service_password_reset_flow():
             auth.reset_password(token, "AnotherPassword789")
 
     asyncio.run(run())
+
+
+def test_rate_limiter_cleanup_prevents_memory_leak():
+    now = [100.0]
+    limiter = SlidingWindowLimiter(clock=lambda: now[0], max_keys=5)
+    for i in range(10):
+        limiter.allow(f"ip_{i}", 5, 60)
+
+    # Trigger time advancing past window and cleanup
+    now[0] = 200.0
+    limiter.allow("ip_new", 5, 60)
+    # Old keys should have been purged during cleanup
+    assert len(limiter._hits) <= 5
+
+
+def test_executable_magic_bytes_rejected():
+    from app.rag.extraction import validate_document_bytes, ExtractionError
+
+    # PE Executable (MZ)
+    with pytest.raises(ExtractionError, match="dilarang"):
+        validate_document_bytes(b"MZ\x90\x00\x03\x00\x00\x00", "test.exe", 1000)
+
+    # Linux ELF
+    with pytest.raises(ExtractionError, match="dilarang"):
+        validate_document_bytes(b"\x7fELF\x02\x01\x01\x00", "test.bin", 1000)
+
+    # Java Class
+    with pytest.raises(ExtractionError, match="dilarang"):
+        validate_document_bytes(b"\xca\xfe\xba\xbe\x00\x00\x00\x34", "test.class", 1000)
+
+    # Mach-O
+    with pytest.raises(ExtractionError, match="dilarang"):
+        validate_document_bytes(b"\xfe\xed\xfa\xce\x00\x00\x00", "test.macho", 1000)
+
+
+def test_safe_xml_parse_rejects_xxe():
+    from app.rag.extraction import _safe_xml_parse, ExtractionError
+
+    malicious_xml = b'<?xml version="1.0"?><!DOCTYPE test [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]><root>&xxe;</root>'
+    with pytest.raises(ExtractionError, match="DTD/ENTITY"):
+        _safe_xml_parse(malicious_xml)
+
+    safe_xml = b'<?xml version="1.0"?><root><text>Hello World</text></root>'
+    tree = _safe_xml_parse(safe_xml)
+    assert tree.find("text").text == "Hello World"

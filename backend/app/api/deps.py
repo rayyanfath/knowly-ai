@@ -51,7 +51,43 @@ def current_user(
 
 
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    import ipaddress
+
+    # 1. Cloudflare header
+    cf_ip = request.headers.get("cf-connecting-ip")
+    if cf_ip:
+        cf_clean = cf_ip.strip()
+        try:
+            ipaddress.ip_address(cf_clean)
+            return cf_clean
+        except ValueError:
+            pass
+
+    # 2. X-Forwarded-For header (reverse proxy e.g. Railway / Vercel)
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        for p in parts:
+            try:
+                ip = ipaddress.ip_address(p)
+                return str(ip)
+            except ValueError:
+                continue
+
+    # 3. X-Real-IP
+    x_real = request.headers.get("x-real-ip")
+    if x_real:
+        x_clean = x_real.strip()
+        try:
+            ipaddress.ip_address(x_clean)
+            return x_clean
+        except ValueError:
+            pass
+
+    # 4. Direct socket host
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
 
 
 _LIMIT_ATTR = {
@@ -63,9 +99,12 @@ _LIMIT_ATTR = {
 
 def limit_by_ip(bucket: str) -> Callable[..., None]:
     def dependency(request: Request, container: Container = Depends(get_container)) -> None:
+        if container.limiter is None:
+            return
         limit = getattr(container.settings, _LIMIT_ATTR[bucket])
-        if not container.limiter.allow(f"{bucket}:ip:{_client_ip(request)}", limit, 60):
-            raise RateLimited("Terlalu banyak permintaan. Coba lagi sebentar lagi.")
+        ip = _client_ip(request)
+        if not container.limiter.allow(f"{bucket}:ip:{ip}", limit, 60):
+            raise RateLimited("Terlalu banyak permintaan dari alamat IP ini. Coba lagi sebentar lagi.")
 
     return dependency
 
@@ -74,9 +113,33 @@ def limit_by_user(bucket: str) -> Callable[..., User]:
     def dependency(
         user: User = Depends(current_user), container: Container = Depends(get_container)
     ) -> User:
+        if container.limiter is None:
+            return user
         limit = getattr(container.settings, _LIMIT_ATTR[bucket])
         if not container.limiter.allow(f"{bucket}:user:{user.id}", limit, 60):
-            raise RateLimited("Terlalu banyak permintaan. Coba lagi sebentar lagi.")
+            raise RateLimited("Terlalu banyak permintaan untuk akun Anda. Coba lagi sebentar lagi.")
+        return user
+
+    return dependency
+
+
+def limit_by_user_and_ip(bucket: str) -> Callable[..., User]:
+    """Dual rate limiter: enforces limits per user AND per client IP address simultaneously."""
+    def dependency(
+        request: Request,
+        user: User = Depends(current_user),
+        container: Container = Depends(get_container),
+    ) -> User:
+        if container.limiter is None:
+            return user
+        limit = getattr(container.settings, _LIMIT_ATTR[bucket])
+        ip = _client_ip(request)
+        # Check IP limit first
+        if not container.limiter.allow(f"{bucket}:ip:{ip}", limit, 60):
+            raise RateLimited("Terlalu banyak permintaan dari alamat IP ini. Coba lagi sebentar lagi.")
+        # Check User limit second
+        if not container.limiter.allow(f"{bucket}:user:{user.id}", limit, 60):
+            raise RateLimited("Terlalu banyak permintaan untuk akun Anda. Coba lagi sebentar lagi.")
         return user
 
     return dependency

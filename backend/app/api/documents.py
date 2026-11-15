@@ -9,7 +9,7 @@ from urllib.parse import quote, urlparse
 import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Query, Response, UploadFile
 
-from app.api.deps import Container, current_user, get_container, limit_by_user
+from app.api.deps import Container, current_user, get_container, limit_by_user, limit_by_user_and_ip
 from app.core.errors import PayloadTooLarge, ValidationFailed
 from app.domain import Document, User
 from app.schemas.api import DocumentListResponse, DocumentResponse, DocumentStatusResponse, UploadUrlRequest
@@ -23,11 +23,16 @@ _CHUNK = 1024 * 1024
 _BLOCKED_NETWORKS = [
     ipaddress.ip_network("0.0.0.0/8"),
     ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("100.64.0.0/10"),
     ipaddress.ip_network("127.0.0.0/8"),
     ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("172.16.0.0/12"),
     ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("::/128"),
     ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+    ipaddress.ip_network("::ffff:0:0/96"),
 ]
 
 
@@ -49,8 +54,34 @@ def _validate_url(url: str) -> None:
     for family, _, _, _, sockaddr in addrinfos:
         ip = ipaddress.ip_address(sockaddr[0])
         for network in _BLOCKED_NETWORKS:
-            if ip in network:
+            if ip in network or (ip.ipv4_mapped and ip.ipv4_mapped in network):
                 raise ValidationFailed("URL mengarah ke alamat jaringan internal yang tidak diizinkan.")
+
+
+async def _safe_fetch_url(url: str, max_redirects: int = 5) -> tuple[bytes, str]:
+    """Safely fetch URL content, re-validating each redirect target against SSRF blocked networks."""
+    from urllib.parse import urljoin
+    current_url = url
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        )
+    }
+    async with httpx.AsyncClient(follow_redirects=False, timeout=30.0, headers=headers) as client:
+        for _ in range(max_redirects + 1):
+            _validate_url(current_url)
+            resp = await client.get(current_url)
+            if resp.is_redirect:
+                loc = resp.headers.get("location")
+                if not loc:
+                    break
+                current_url = urljoin(current_url, loc)
+                continue
+            resp.raise_for_status()
+            content_type = (resp.headers.get("content-type") or "").lower()
+            return resp.content, content_type
+    raise ValidationFailed("Terlalu banyak pengalihan URL (too many redirects).")
 
 
 def _read_limited(file: UploadFile, max_bytes: int) -> bytes:
@@ -104,7 +135,7 @@ def _check_upload_quota(user: User, c: Container) -> None:
 def upload_document(
     background: BackgroundTasks,
     file: UploadFile = File(...),
-    user: User = Depends(limit_by_user("upload")),
+    user: User = Depends(limit_by_user_and_ip("upload")),
     c: Container = Depends(get_container),
 ) -> Document:
     _check_upload_quota(user, c)
@@ -120,7 +151,7 @@ def upload_document(
 async def upload_document_from_url(
     req: UploadUrlRequest,
     background: BackgroundTasks,
-    user: User = Depends(limit_by_user("upload")),
+    user: User = Depends(limit_by_user_and_ip("upload")),
     c: Container = Depends(get_container),
 ) -> Document:
     _check_upload_quota(user, c)
@@ -136,11 +167,10 @@ async def upload_document_from_url(
         path_name = url.split("?")[0].split("/")[-1]
         filename = path_name if path_name else "dokumen.pdf"
 
-    _validate_url(url)
-
     # 1. Check if URL is a YouTube Video Link
     yt_video_id = is_youtube_url(url)
     if yt_video_id:
+        _validate_url(url)
         try:
             yt_filename, data = await fetch_youtube_content(url, yt_video_id)
             filename = (req.filename or "").strip() or yt_filename
@@ -148,17 +178,11 @@ async def upload_document_from_url(
             raise ValidationFailed(f"Gagal mengambil transkrip video YouTube: {e}")
     else:
         try:
-            async with httpx.AsyncClient(follow_redirects=True, timeout=30.0) as client:
-                resp = await client.get(url)
-                resp.raise_for_status()
-
-                content_type = (resp.headers.get("content-type") or "").lower()
-                # 2. Check if content is HTML / Webpage article
-                if "text/html" in content_type and not filename.lower().endswith((".pdf", ".docx", ".pptx")):
-                    web_filename, data = extract_webpage_article(url, resp.text)
-                    filename = (req.filename or "").strip() or web_filename
-                else:
-                    data = resp.content
+            data, content_type = await _safe_fetch_url(url)
+            # 2. Check if content is HTML / Webpage article
+            if "text/html" in content_type and not filename.lower().endswith((".pdf", ".docx", ".pptx")):
+                web_filename, data = extract_webpage_article(url, data.decode("utf-8", errors="replace"))
+                filename = (req.filename or "").strip() or web_filename
         except Exception as e:
             raise ValidationFailed(f"Gagal mengunduh berkas dari tautan: {e}")
 
