@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     app_base_url: str = "https://www.knowly-ai.my.id"
     password_reset_expire_minutes: int = 30
 
+    # Bots (Telegram & WhatsApp)
+    telegram_bot_token: str | None = None
+    whatsapp_token: str | None = None
+    whatsapp_phone_number_id: str | None = None
+    whatsapp_verify_token: str = "knowly_whatsapp_verify_token"
+
     # RAG
     chunk_size_tokens: int = Field(600, ge=50)
     chunk_overlap_tokens: int = Field(100, ge=0)

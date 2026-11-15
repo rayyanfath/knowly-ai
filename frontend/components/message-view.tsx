@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Check, Copy, ThumbsDown, ThumbsUp, User as UserIcon } from "lucide-react";
+import { Check, Copy, ThumbsDown, ThumbsUp, User as UserIcon } from "lucide-react";
 import { useState } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import rehypeKatex from "rehype-katex";
@@ -73,9 +73,18 @@ export function MessageView({
   return (
     <div className="flex flex-col gap-1.5 select-text">
       <div className="flex items-start gap-2.5 max-w-[95%]">
-        {/* Bot Avatar Icon */}
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f5a623] text-black shadow-sm ring-1 ring-amber-400/40 mt-0.5">
-          <Bot className="h-4 w-4" />
+        {/* Bot Avatar Icon with Knowly Emblem */}
+        <div
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-950 shadow-sm ring-1 ring-black/10 mt-0.5 overflow-hidden"
+          title="Knowly AI"
+          aria-label="Knowly AI"
+        >
+          <div
+            className="h-5 w-5 bg-contain bg-center bg-no-repeat transition-transform hover:scale-110"
+            style={{ backgroundImage: "url('/knowly-emblem-transparent.png')" }}
+            role="img"
+            aria-label="Knowly Emblem"
+          />
         </div>
 
         {/* Message Bubble Card */}

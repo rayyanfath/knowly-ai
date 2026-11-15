@@ -20,16 +20,19 @@ whatsapp_bot = WhatsAppBotService()
 
 
 @router.get("/status")
-def bot_status() -> dict[str, Any]:
+def bot_status(c: Container = Depends(get_container)) -> dict[str, Any]:
     """Returns status and configuration of Telegram & WhatsApp bots."""
+    tg_token = c.settings.telegram_bot_token or telegram_bot.token
+    wa_token = c.settings.whatsapp_token or whatsapp_bot.token
+    wa_phone = c.settings.whatsapp_phone_number_id or whatsapp_bot.phone_id
     return {
         "status": "online",
         "telegram": {
-            "configured": bool(telegram_bot.token),
+            "configured": bool(tg_token),
             "webhook_path": "/api/v1/bots/telegram/webhook",
         },
         "whatsapp": {
-            "configured": bool(whatsapp_bot.token and whatsapp_bot.phone_id),
+            "configured": bool(wa_token and wa_phone),
             "webhook_path": "/api/v1/bots/whatsapp/webhook",
         },
     }
