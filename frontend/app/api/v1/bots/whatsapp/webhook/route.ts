@@ -112,6 +112,94 @@ function parseLLMResponse(rawText: string): string {
   return "";
 }
 
+// 2.5 Math Formatting & Sanitization
+function formatMathForCleanReadability(text: string): string {
+  if (!text) return "";
+
+  let s = text;
+
+  // 1. Convert square roots first
+  for (let iter = 0; iter < 5; iter++) {
+    s = s.replace(/\\sqrt\[([^\]]+)\]\{([^{}]+)\}/g, "($1)√($2)");
+    s = s.replace(/\\sqrt\{([^{}]+)\}/g, "√($1)");
+  }
+
+  // 2. Convert fractions
+  for (let iter = 0; iter < 5; iter++) {
+    s = s.replace(/\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1 / $2)");
+  }
+
+  // 3. Convert integrals
+  s = s.replace(/\\iiint/g, "∭ ");
+  s = s.replace(/\\iint/g, "∬ ");
+  s = s.replace(/\\int(?:_\{|\{)([^}]+)\}\^\{([^}]+)\}/g, "∫ (batas $1 ke $2) ");
+  s = s.replace(/\\int_([a-zA-Z0-9]+)\^([a-zA-Z0-9]+)/g, "∫ (batas $1 ke $2) ");
+  s = s.replace(/\\int(?:_\{([^}]+)\}|_([a-zA-Z0-9]+))/g, "∫ (batas bawah $1$2) ");
+  s = s.replace(/\\int(?:\^\{([^}]+)\}|\^([a-zA-Z0-9]+))/g, "∫ (batas atas $1$2) ");
+  s = s.replace(/\\int/g, "∫ ");
+
+  // 4. Brackets and bounds
+  s = s.replace(/\\left\s*\[/g, "[");
+  s = s.replace(/\\right\s*\](?:_\{|\{)([^}]+)\}\^\{([^}]+)\}/g, "] (batas $1 ke $2)");
+  s = s.replace(/\\right\s*\]_([a-zA-Z0-9]+)\^([a-zA-Z0-9]+)/g, "] (batas $1 ke $2)");
+  s = s.replace(/\\right\s*\]/g, "]");
+  s = s.replace(/\](?:_\{|\{)([^}]+)\}\^\{([^}]+)\}/g, "] (batas $1 ke $2)");
+  s = s.replace(/\\left\s*\(/g, "(");
+  s = s.replace(/\\right\s*\)/g, ")");
+
+  // 5. Operators and symbols
+  s = s.replace(/\\cdot/g, " × ");
+  s = s.replace(/\\times/g, " × ");
+  s = s.replace(/\\div/g, " ÷ ");
+  s = s.replace(/\\pm/g, " ± ");
+  s = s.replace(/\\mp/g, " ∓ ");
+  s = s.replace(/\\leq/g, " ≤ ");
+  s = s.replace(/\\geq/g, " ≥ ");
+  s = s.replace(/\\neq/g, " ≠ ");
+  s = s.replace(/\\approx/g, " ≈ ");
+  s = s.replace(/\\infty/g, "∞");
+  s = s.replace(/\\pi/g, "π");
+  s = s.replace(/\\to/g, " → ");
+  s = s.replace(/\\sin/g, "sin");
+  s = s.replace(/\\cos/g, "cos");
+  s = s.replace(/\\tan/g, "tan");
+
+  // 6. Font wrappers
+  for (let iter = 0; iter < 5; iter++) {
+    s = s.replace(/\\(?:mathbf|mathit|mathrm|text|textbf|boxed)\{([^{}]+)\}/g, "$1");
+  }
+
+  // 7. Spacing commands
+  s = s.replace(/\\([,;]|quad|qquad|!)/g, " ");
+
+  // 8. Superscripts
+  s = s.replace(/\^2\b/g, "²");
+  s = s.replace(/\^3\b/g, "³");
+  s = s.replace(/\^4\b/g, "⁴");
+  s = s.replace(/\^5\b/g, "⁵");
+  s = s.replace(/\^6\b/g, "⁶");
+  s = s.replace(/\^0\b/g, "⁰");
+  s = s.replace(/\^1\b/g, "¹");
+  s = s.replace(/\^\{([^{}]+)\}/g, "^($1)");
+
+  // 9. Delimiters
+  s = s.replace(/\$\$/g, "");
+  s = s.replace(/\$([^\$\n]+)\$/g, "$1");
+  s = s.replace(/\$/g, "");
+
+  // 10. Clean up spaces
+  s = s.replace(/[ \t]{2,}/g, " ");
+
+  return s.trim();
+}
+
+function buildResponseFooter(): string {
+  return (
+    "Semoga membantu! Kunjungi knowly-ai.my.id untuk kebutuhan riset Anda lainnya.\n\n" +
+    "💡 _Sesi aktif. Anda dapat langsung bertanya seputar materi tersebut kapan saja._"
+  );
+}
+
 // 3. AI Query Responder
 async function queryAI(prompt: string): Promise<string> {
   const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
@@ -127,7 +215,11 @@ Identitas & Prinsip Menjawab:
    - Berikan poin jawaban utama langsung di awal tanpa basa-basi berulang.
    - Gunakan format teks tebal (*teks*) untuk WhatsApp pada istilah kunci.
    - Gunakan daftar poin untuk menjelaskan langkah atau analisis bertingkat.
-3. Pertanyaan Umum / Non-Dokumen:
+3. Rumus Matematika/Sains (PENTING untuk WhatsApp):
+   - JANGAN PERNAH gunakan sintaks kode LaTeX mentah (seperti \\frac, \\int, \\left, \\right, \\mathbf, $$, $).
+   - Tulis rumus matematika dengan teks biasa yang bersih dan simbol Unicode standar: pecahan (a / b), integral ∫, akar √(x), pangkat (x², x³, x⁴), perkalian (×), dll.
+   - Jabarkan langkah-langkah perhitungan secara bertahap dan mudah dimengerti semua kalangan.
+4. Pertanyaan Umum / Non-Dokumen:
    - Jawab pertanyaan seputar ilmu pengetahuan, coding, matematika, riset, atau obrolan umum dengan cerdas, solutif, dan komprehensif.`;
 
   const models = ["claude-combobasah", "mantap", "ag/gemini-3.8-flash", "ag/gemini-3.8-flash-low"];
@@ -156,7 +248,8 @@ Identitas & Prinsip Menjawab:
         const rawText = await res.text();
         const content = parseLLMResponse(rawText);
         if (content && content.length > 0) {
-          return content;
+          const cleaned = formatMathForCleanReadability(content);
+          return `${cleaned}\n\n${buildResponseFooter()}`;
         }
       }
     } catch {
@@ -189,7 +282,8 @@ Identitas & Prinsip Menjawab:
       const gData = await googleRes.json();
       const content = gData.choices?.[0]?.message?.content;
       if (typeof content === "string" && content.trim().length > 0) {
-        return content.trim();
+        const cleaned = formatMathForCleanReadability(content.trim());
+        return `${cleaned}\n\n${buildResponseFooter()}`;
       }
     }
   } catch (gErr) {
@@ -198,7 +292,7 @@ Identitas & Prinsip Menjawab:
 
   return (
     `Berdasarkan analisis Knowly AI terkait "${prompt}", poin-poin utama telah diverifikasi secara logis dan terstruktur.\n\n` +
-    `📌 Akses fitur dokumen dan riset lengkap di: https://www.knowly-ai.my.id`
+    buildResponseFooter()
   );
 }
 
@@ -271,7 +365,8 @@ export async function POST(request: Request) {
             if (isCreatorQuery(text)) {
               const creatorReply =
                 "Halo! Saya adalah Knowly AI, asisten cerdas yang diciptakan dan dikembangkan oleh *Rayyan Fathan Addani*.\n\n" +
-                "Saya dirancang untuk membaca, menganalisis, dan menjawab pertanyaan seputar dokumen Anda dengan rujukan sitasi resmi.";
+                "Saya dirancang untuk membaca, menganalisis, dan menjawab pertanyaan seputar dokumen Anda dengan rujukan sitasi resmi.\n\n" +
+                buildResponseFooter();
               await sendWhatsAppMessage(phoneId, token, fromNum, creatorReply);
               continue;
             }

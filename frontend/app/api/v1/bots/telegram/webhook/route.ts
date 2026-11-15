@@ -170,7 +170,7 @@ function isCreatorQuery(q: string): boolean {
 // ==========================================
 // 4. Telegram API Client
 // ==========================================
-async function sendTelegramMessage(
+async function sendSingleTelegramMessage(
   token: string,
   chatId: number | string,
   text: string,
@@ -201,9 +201,163 @@ async function sendTelegramMessage(
     }
     return false;
   } catch (err) {
-    console.error("sendTelegramMessage exception:", err);
+    console.error("sendSingleTelegramMessage exception:", err);
     return false;
   }
+}
+
+function splitIntoChunks(text: string, maxLen = 3800): string[] {
+  if (text.length <= maxLen) return [text];
+  const chunks: string[] = [];
+  let remaining = text;
+  while (remaining.length > 0) {
+    if (remaining.length <= maxLen) {
+      chunks.push(remaining);
+      break;
+    }
+    let splitIdx = remaining.lastIndexOf("\n\n", maxLen);
+    if (splitIdx === -1 || splitIdx < maxLen / 2) {
+      splitIdx = remaining.lastIndexOf("\n", maxLen);
+    }
+    if (splitIdx === -1 || splitIdx < maxLen / 2) {
+      splitIdx = remaining.lastIndexOf(" ", maxLen);
+    }
+    if (splitIdx === -1) {
+      splitIdx = maxLen;
+    }
+    chunks.push(remaining.slice(0, splitIdx).trim());
+    remaining = remaining.slice(splitIdx).trim();
+  }
+  return chunks;
+}
+
+async function sendTelegramMessage(
+  token: string,
+  chatId: number | string,
+  text: string,
+  parseMode: "Markdown" | "HTML" | null = "Markdown"
+): Promise<boolean> {
+  if (!text) return false;
+  if (text.length > 3800) {
+    const chunks = splitIntoChunks(text, 3800);
+    let allOk = true;
+    for (const chunk of chunks) {
+      const ok = await sendSingleTelegramMessage(token, chatId, chunk, parseMode);
+      if (!ok) allOk = false;
+    }
+    return allOk;
+  }
+  return sendSingleTelegramMessage(token, chatId, text, parseMode);
+}
+
+// ==========================================
+// 4.5 Math Formatting & Response Sanitization
+// ==========================================
+function formatMathForCleanReadability(text: string): string {
+  if (!text) return "";
+
+  let s = text;
+
+  // 1. Convert square roots first: \sqrt[n]{x} or \sqrt{x}
+  for (let iter = 0; iter < 5; iter++) {
+    s = s.replace(/\\sqrt\[([^\]]+)\]\{([^{}]+)\}/g, "($1)√($2)");
+    s = s.replace(/\\sqrt\{([^{}]+)\}/g, "√($1)");
+  }
+
+  // 2. Convert fractions: \frac{a}{b}, \dfrac, \tfrac
+  for (let iter = 0; iter < 5; iter++) {
+    s = s.replace(/\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1 / $2)");
+  }
+
+  // 3. Convert integrals with limits: \int_{lower}^{upper} or \int{lower}^{upper}
+  s = s.replace(/\\iiint/g, "∭ ");
+  s = s.replace(/\\iint/g, "∬ ");
+  
+  // Format \int{a}^{b} or \int_{a}^{b}
+  s = s.replace(/\\int(?:_\{|\{)([^}]+)\}\^\{([^}]+)\}/g, "∫ (batas $1 ke $2) ");
+  s = s.replace(/\\int_([a-zA-Z0-9]+)\^([a-zA-Z0-9]+)/g, "∫ (batas $1 ke $2) ");
+  s = s.replace(/\\int(?:_\{([^}]+)\}|_([a-zA-Z0-9]+))/g, "∫ (batas bawah $1$2) ");
+  s = s.replace(/\\int(?:\^\{([^}]+)\}|\^([a-zA-Z0-9]+))/g, "∫ (batas atas $1$2) ");
+  s = s.replace(/\\int/g, "∫ ");
+
+  // 4. Convert \left[ ... \right]_{lower}^{upper} or [ ... ]{lower}^{upper}
+  s = s.replace(/\\left\s*\[/g, "[");
+  s = s.replace(/\\right\s*\](?:_\{|\{)([^}]+)\}\^\{([^}]+)\}/g, "] (batas $1 ke $2)");
+  s = s.replace(/\\right\s*\]_([a-zA-Z0-9]+)\^([a-zA-Z0-9]+)/g, "] (batas $1 ke $2)");
+  s = s.replace(/\\right\s*\]/g, "]");
+  s = s.replace(/\](?:_\{|\{)([^}]+)\}\^\{([^}]+)\}/g, "] (batas $1 ke $2)");
+  s = s.replace(/\\left\s*\(/g, "(");
+  s = s.replace(/\\right\s*\)/g, ")");
+  s = s.replace(/\\left\s*\\\{/g, "{");
+  s = s.replace(/\\right\s*\\\}/g, "}");
+
+  // 5. Convert common LaTeX operators & symbols
+  s = s.replace(/\\cdot/g, " × ");
+  s = s.replace(/\\times/g, " × ");
+  s = s.replace(/\\div/g, " ÷ ");
+  s = s.replace(/\\pm/g, " ± ");
+  s = s.replace(/\\mp/g, " ∓ ");
+  s = s.replace(/\\leq/g, " ≤ ");
+  s = s.replace(/\\geq/g, " ≥ ");
+  s = s.replace(/\\neq/g, " ≠ ");
+  s = s.replace(/\\approx/g, " ≈ ");
+  s = s.replace(/\\infty/g, "∞");
+  s = s.replace(/\\pi/g, "π");
+  s = s.replace(/\\alpha/g, "α");
+  s = s.replace(/\\beta/g, "β");
+  s = s.replace(/\\gamma/g, "γ");
+  s = s.replace(/\\theta/g, "θ");
+  s = s.replace(/\\lambda/g, "λ");
+  s = s.replace(/\\partial/g, "∂");
+  s = s.replace(/\\nabla/g, "∇");
+  s = s.replace(/\\Delta/g, "Δ");
+  s = s.replace(/\\delta/g, "δ");
+  s = s.replace(/\\to/g, " → ");
+  s = s.replace(/\\rightarrow/g, " → ");
+  s = s.replace(/\\sin/g, "sin");
+  s = s.replace(/\\cos/g, "cos");
+  s = s.replace(/\\tan/g, "tan");
+  s = s.replace(/\\ln/g, "ln");
+  s = s.replace(/\\log/g, "log");
+  s = s.replace(/\\exp/g, "exp");
+  s = s.replace(/\\sum(?:_\{|\{)([^}]+)\}\^\{([^}]+)\}/g, "∑ (dari $1 ke $2) ");
+  s = s.replace(/\\sum/g, "∑ ");
+
+  // 6. Font wrappers: \mathbf, \mathrm, \text, \mathit, \textbf, \boxed
+  for (let iter = 0; iter < 5; iter++) {
+    s = s.replace(/\\(?:mathbf|mathit|mathrm|text|textbf|boxed)\{([^{}]+)\}/g, "$1");
+  }
+
+  // 7. Spacing commands
+  s = s.replace(/\\([,;]|quad|qquad|!)/g, " ");
+
+  // 8. Superscripts for numbers and expressions
+  s = s.replace(/\^2\b/g, "²");
+  s = s.replace(/\^3\b/g, "³");
+  s = s.replace(/\^4\b/g, "⁴");
+  s = s.replace(/\^5\b/g, "⁵");
+  s = s.replace(/\^6\b/g, "⁶");
+  s = s.replace(/\^0\b/g, "⁰");
+  s = s.replace(/\^1\b/g, "¹");
+  s = s.replace(/\^\{([^{}]+)\}/g, "^($1)");
+
+  // 9. Clean up LaTeX delimiters
+  s = s.replace(/\$\$/g, "");
+  s = s.replace(/\$([^\$\n]+)\$/g, "$1");
+  s = s.replace(/\$/g, "");
+
+  // 10. Clean up extra spaces
+  s = s.replace(/[ \t]{2,}/g, " ");
+
+  return s.trim();
+}
+
+function buildResponseFooter(session?: UserSession): string {
+  const line1 = "Semoga membantu! Kunjungi knowly-ai.my.id untuk kebutuhan riset Anda lainnya.";
+  if (session?.activeDoc?.type && session.activeDoc.type !== "image") {
+    return `${line1}\n\n💡 _Dokumen telah tersimpan di sesi aktif. Anda dapat langsung bertanya seputar materi tersebut kapan saja._`;
+  }
+  return `${line1}\n\n💡 _Gambar telah tersimpan di sesi aktif. Anda dapat langsung bertanya seputar materi tersebut kapan saja._`;
 }
 
 async function sendChatAction(token: string, chatId: number | string, action = "typing") {
@@ -396,8 +550,11 @@ Identitas & Prinsip Menjawab:
    - Jika suatu informasi tidak tertera di dalam dokumen rujukan, nyatakan secara jujur dan lugas bahwa informasi tersebut tidak ditemukan dalam berkas.
 4. Pertanyaan Umum / Non-Dokumen:
    - Jika pengguna bertanya tentang pengetahuan umum, sains, koding, riset, kalkulasi, atau mengobrol biasa tanpa dokumen, berikan jawaban yang komprehensif, cerdas, dan lengkap menggunakan kapabilitas AI Anda sekelas website Knowly AI.
-5. Rumus & Notasi Matematika/Sains:
-   - Gunakan sintaks LaTeX standar: $ ... $ untuk rumus inline, dan $$ ... $$ untuk persamaan baris terpisah.
+5. Rumus & Notasi Matematika/Sains (PENTING untuk Chat Telegram):
+   - JANGAN PERNAH memakai sintaks kode LaTeX mentah (seperti \\frac, \\int, \\left, \\right, \\mathbf, $$, $).
+   - Tulis rumus matematika dengan gaya teks biasa yang bersih, jelas, ramah, dan mudah dipahami oleh semua kalangan (pelajar, mahasiswa, guru, masyarakat umum).
+   - Gunakan simbol Unicode matematika standar yang rapi: pecahan (a / b), integral ∫ (batas a ke b), akar √(x), pangkat (x², x³, x⁴), perkalian (× atau *), pembagian (÷ atau /), dll.
+   - Jabarkan langkah-langkah penyelesaian perhitungan secara bertahap dan teratur dengan bahasa Indonesia yang komunikatif dan mudah dimengerti.
 6. Pemrograman:
    - Tulis kode yang bersih, efisien, dengan blok kode sintaks bahasa pemrograman yang sesuai.`;
 
@@ -499,12 +656,12 @@ async function analyzeImage(token: string, fileId: string, caption?: string): Pr
   const base64Img = buffer.toString("base64");
 
   const promptText = caption?.trim()
-    ? `Instruksi Pengguna: "${caption}"\n\nTugas: Segera analisis gambar tersebut dan jawab instruksi/pertanyaan pengguna di atas secara langsung, lengkap, tuntas, dan akurat (>99% akurasi). Jika berupa soal matematika atau sains, berikan langkah-langkah penyelesaian rinci beserta rumus berformat LaTeX ($...$ dan $$...$$). Jangan minta pengguna menunggu atau mengulang pertanyaan.`
-    : `Ekstrak dan jelaskan secara detail semua teks, diagram, tabel, dan isi informasi dari gambar ini dengan akurasi tinggi (>99%). Gunakan format markdown dan LaTeX jika terdapat rumus matematika/sains.`;
+    ? `Instruksi Pengguna: "${caption}"\n\nTugas: Segera analisis gambar tersebut dan jawab instruksi/pertanyaan pengguna di atas secara langsung, lengkap, tuntas, dan akurat (>99% akurasi). Jika berupa soal matematika atau sains, jabarkan langkah-langkah penyelesaian rinci bertahap dengan notasi matematika teks yang bersih dan mudah dimengerti semua kalangan (JANGAN gunakan kode LaTeX mentah seperti \\frac, \\int, \\left, dll; gunakan simbol teks/Unicode bersih seperti (a / b), ∫, √, ², ³, ×). Jangan minta pengguna menunggu atau mengulang pertanyaan.`
+    : `Ekstrak dan jelaskan secara detail semua teks, diagram, tabel, dan isi informasi dari gambar ini dengan akurasi tinggi (>99%). Jika terdapat rumus matematika/sains, tuliskan dalam format teks bersih dan simbol Unicode yang mudah dibaca semua kalangan (jangan pakai sintaks kode LaTeX mentah).`;
 
   const systemPrompt = `Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen cerdas yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.
 Platform Web: https://www.knowly-ai.my.id
-Jawablah secara cerdas, mendalam, jelas, berbobot, terstruktur rapi dengan Markdown dan LaTeX ($...$ dan $$...$$).`;
+Jawablah secara cerdas, mendalam, jelas, berbobot, terstruktur rapi. Jika menulis rumus atau perhitungan matematika, wajib gunakan format teks bersih dan simbol Unicode yang ramah dibaca dan mudah dimengerti oleh semua kalangan, JANGAN PERNAH gunakan sintaks kode LaTeX mentah.`;
 
   // 1. Primary High-Speed Vision Engine: Google Gemini Flash (3.8 / 3.1)
   const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "AQ.Ab8RN6LqSL7LUllahbKgADf0gT4tQUH96DPEzHspBjxZtjMUVg";
@@ -631,13 +788,14 @@ export async function POST(request: Request) {
 
       await sendTelegramMessage(token, chatId, "🔍 _Menganalisis foto/dokumen visual dengan model Vision AI..._");
       const imageResult = await analyzeImage(token, bestPhoto.file_id, caption);
+      const cleanImageResult = formatMathForCleanReadability(imageResult);
 
       // Save as active document text so user can ask follow-ups
       session.activeDoc = {
         filename: "Dokumen_Visual.jpg",
         type: "image",
-        text: imageResult,
-        wordCount: imageResult.split(/\s+/).length,
+        text: cleanImageResult,
+        wordCount: cleanImageResult.split(/\s+/).length,
         uploadedAt: Date.now(),
       };
 
@@ -645,13 +803,13 @@ export async function POST(request: Request) {
       if (caption) {
         reply =
           `🤖 *Jawaban Analisis Visual:*\n\n` +
-          `${imageResult}\n\n` +
-          `💡 _Gambar telah tersimpan di sesi aktif. Anda dapat langsung bertanya seputar materi tersebut kapan saja._`;
+          `${cleanImageResult}\n\n` +
+          `${buildResponseFooter(session)}`;
       } else {
         reply =
           `🖼️ *Hasil Analisis Dokumen Visual:*\n\n` +
-          `${imageResult}\n\n` +
-          `💡 _Teks di atas telah disimpan sebagai dokumen aktif. Silakan ajukan pertanyaan spesifik seputar gambar ini!_`;
+          `${cleanImageResult}\n\n` +
+          `${buildResponseFooter(session)}`;
       }
 
       await sendTelegramMessage(token, chatId, reply);
@@ -859,7 +1017,8 @@ export async function POST(request: Request) {
     if (isCreatorQuery(rawText)) {
       const creatorReply =
         "Halo! Saya adalah Knowly AI, asisten cerdas yang diciptakan dan dikembangkan oleh *Rayyan Fathan Addani*.\n\n" +
-        "Saya dirancang untuk membaca, menganalisis, dan menjawab pertanyaan seputar dokumen Anda dengan rujukan sitasi resmi berakurasi tinggi (>99%).";
+        "Saya dirancang untuk membaca, menganalisis, dan menjawab pertanyaan seputar dokumen Anda dengan rujukan sitasi resmi berakurasi tinggi (>99%).\n\n" +
+        buildResponseFooter(session);
       await sendTelegramMessage(token, chatId, creatorReply);
       return NextResponse.json({ status: "creator_answered" });
     }
@@ -877,12 +1036,15 @@ export async function POST(request: Request) {
       documentContext: docContext,
     });
 
-    let finalReply = answerText;
+    const cleanAnswer = formatMathForCleanReadability(answerText);
+    let finalReply = cleanAnswer;
     if (docContext) {
       finalReply += `\n\n📌 *Rujukan*: Berkas \`${docContext.name}\`\n🤖 *Model*: _${modelUsed}_ (Akurasi Terverifikasi)`;
     } else {
       finalReply += `\n\n🤖 *Model*: _${modelUsed}_`;
     }
+
+    finalReply += `\n\n${buildResponseFooter(session)}`;
 
     await sendTelegramMessage(token, chatId, finalReply);
     return NextResponse.json({ status: "answered" });
