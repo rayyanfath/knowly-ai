@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DocTopBar } from "@/components/doc-top-bar";
 import { EmbedModal } from "@/components/modals/embed-modal";
 import { HelpModal } from "@/components/modals/help-modal";
@@ -34,6 +34,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  useEffect(() => {
+    const onTools = () => setShowTools(true);
+    const onHelp = () => setShowHelp(true);
+    const onProfile = () => setShowProfile(true);
+    const onLogout = () => setShowLogoutConfirm(true);
+
+    window.addEventListener("knowly:open-tools", onTools);
+    window.addEventListener("knowly:open-help", onHelp);
+    window.addEventListener("knowly:open-profile", onProfile);
+    window.addEventListener("knowly:open-logout", onLogout);
+
+    return () => {
+      window.removeEventListener("knowly:open-tools", onTools);
+      window.removeEventListener("knowly:open-help", onHelp);
+      window.removeEventListener("knowly:open-profile", onProfile);
+      window.removeEventListener("knowly:open-logout", onLogout);
+    };
+  }, []);
 
   if (error) {
     return (

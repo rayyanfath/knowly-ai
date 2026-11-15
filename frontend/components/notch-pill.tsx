@@ -1,6 +1,6 @@
 "use client";
 
-import { Globe } from "lucide-react";
+import { CreditCard, Globe, HelpCircle, LogOut, User, Wrench } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/hooks/use-language";
@@ -9,12 +9,13 @@ import { useLanguage } from "@/hooks/use-language";
  * NotchPill Component
  * Dynamic Island / NotchNook style pill for Knowly AI.
  *
- * User Requirements:
- * - Background: Pure white (#FFFFFF) with subtle border and modern shadow.
+ * Requirements:
+ * - Background: Pure white (#FFFFFF) with subtle modern border and shadow.
  * - Text color: Black (text-zinc-950).
- * - Position in standby: Both logo and "Knowly AI" are centered inside the pill.
- * - Standby: Clean compact white pill (width ~165px, height 56px) flush with top edge.
- * - Hover / approach (< 80px): Expands horizontally to 385px to reveal language and Upgrade controls.
+ * - Standby: Both logo and "Knowly AI" are centered inside the compact 165px pill.
+ * - Expanded (hover / mouse approach < 80px): Expands horizontally to reveal all controls from Gambar 1
+ *   (Wrench/Tools, CreditCard/Billing, HelpCircle, User avatar with green dot, Logout) + Language toggle & Upgrade.
+ * - Titik abu (camera dot) dari Gambar 2 dihapus total.
  * - Distance detection with hysteresis (expand < 80px, collapse > 120px).
  * - Spring-like cubic-bezier(0.34, 1.56, 0.64, 1) transition.
  */
@@ -112,25 +113,25 @@ export function NotchPill() {
       }}
       style={{
         fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-        width: isExpanded ? "min(385px, calc(100vw - 24px))" : "165px",
+        width: isExpanded ? "min(490px, calc(100vw - 20px))" : "165px",
         height: "56px",
         borderRadius: "0 0 22px 22px",
-        backgroundColor: "#FFFFFF", // Background putih sesuai permintaan
+        backgroundColor: "#FFFFFF", // Pure white background
         boxShadow: isExpanded
           ? "0 16px 40px rgba(0, 0, 0, 0.14), 0 2px 10px rgba(0, 0, 0, 0.06)"
           : "0 8px 24px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.04)",
         transition: prefersReducedMotion
           ? "width 150ms ease, box-shadow 150ms ease"
-          : "width 400ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 300ms ease",
+          : "width 420ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 300ms ease",
       }}
       className="fixed top-0 left-1/2 -translate-x-1/2 z-50 text-zinc-950 overflow-hidden select-none outline-none font-sans cursor-pointer group border-b border-x border-[#e4e7ec] shadow-sm"
     >
       <div
         className={`flex h-full w-full items-center ${
-          isExpanded ? "justify-between px-4" : "justify-center px-3"
-        } gap-2.5 transition-all duration-300`}
+          isExpanded ? "justify-between px-3.5" : "justify-center px-3"
+        } gap-2 transition-all duration-300`}
       >
-        {/* Center in Standby: Logo Emblem & Teks "Knowly AI" Warna Hitam */}
+        {/* Left (Standby: Dead Center / Expanded: Left side): Logo & "Knowly AI" in Black */}
         <Link
           href="/"
           onClick={(e) => e.stopPropagation()}
@@ -147,20 +148,7 @@ export function NotchPill() {
           </span>
         </Link>
 
-        {/* Center: Camera sensor dot (hanya saat expanded) */}
-        {isExpanded && (
-          <span
-            style={{
-              opacity: isExpanded ? 1 : 0,
-              transform: isExpanded ? "scale(1)" : "scale(0.5)",
-              transition: "opacity 200ms ease, transform 200ms ease",
-            }}
-            className="h-2 w-2 rounded-full bg-zinc-300 ring-1 ring-zinc-400/40 shrink-0 pointer-events-none"
-            aria-hidden="true"
-          />
-        )}
-
-        {/* Right: Actions (Language & Upgrade) saat kursor mendekat / hover */}
+        {/* Right Actions: Gambar 1 Navigation items + Language & Upgrade (Revealed smoothly on hover/approach) */}
         <div
           style={{
             opacity: isExpanded ? 1 : 0,
@@ -197,6 +185,72 @@ export function NotchPill() {
           >
             Upgrade
           </Link>
+
+          {/* Divider */}
+          <div className="h-4.5 w-px bg-zinc-200/90 mx-0.5 shrink-0" aria-hidden="true" />
+
+          {/* Gambar 1 Action 1: Tools (Wrench) */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(new CustomEvent("knowly:open-tools"));
+            }}
+            title="Alat & Utilitas Dokumen"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 transition shadow-2xs shrink-0"
+          >
+            <Wrench className="h-4 w-4" />
+          </button>
+
+          {/* Gambar 1 Action 2: Billing / Langganan (CreditCard) */}
+          <Link
+            href="/billing"
+            onClick={(e) => e.stopPropagation()}
+            title="Langganan & Kuota AI"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition shadow-2xs shrink-0"
+          >
+            <CreditCard className="h-4 w-4" />
+          </Link>
+
+          {/* Gambar 1 Action 3: Help / Bantuan (HelpCircle) */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(new CustomEvent("knowly:open-help"));
+            }}
+            title="Bantuan & Panduan Penggunaan"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition shadow-2xs shrink-0"
+          >
+            <HelpCircle className="h-4 w-4" />
+          </button>
+
+          {/* Gambar 1 Action 4: Profile Avatar with Active Green Dot */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(new CustomEvent("knowly:open-profile"));
+            }}
+            title="Profil Pengguna"
+            className="relative flex h-7 w-7 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 text-zinc-700 transition shadow-2xs shrink-0"
+          >
+            <User className="h-3.5 w-3.5" />
+            <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 ring-1.5 ring-white" />
+          </button>
+
+          {/* Gambar 1 Action 5: Logout (LogOut in red) */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.dispatchEvent(new CustomEvent("knowly:open-logout"));
+            }}
+            title="Keluar dari Akun"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-red-500 hover:text-red-600 hover:bg-red-50 transition shadow-2xs shrink-0"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       </div>
     </div>
