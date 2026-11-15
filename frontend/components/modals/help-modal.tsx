@@ -103,11 +103,11 @@ export function HelpModal({ isOpen, onClose }: HelpModalProps) {
                   <span className="shrink-0 text-amber-700 font-mono">Kutipan Asli</span>
                 </div>
                 <p className="text-[#111113] leading-relaxed text-[11px] sm:text-xs">
-                  "...Pasal 4 ayat 2:{" "}
+                  &quot;...Pasal 4 ayat 2:{" "}
                   <mark className="bg-yellow-200 text-zinc-950 px-1 py-0.5 rounded font-medium">
                     Pembayaran faktur dilakukan paling lambat 30 hari kalender setelah verifikasi disetujui
                   </mark>{" "}
-                  oleh pihak pertama melalui transfer rekening bank..."
+                  oleh pihak pertama melalui transfer rekening bank...&quot;
                 </p>
               </div>
             )}
@@ -220,7 +220,7 @@ export function HelpModal({ isOpen, onClose }: HelpModalProps) {
                 <ChevronDown className="h-4 w-4 text-[#6B6B73] transition-transform duration-200 group-open:rotate-180 shrink-0 ml-2" />
               </summary>
               <p className="mt-2 text-xs sm:text-sm text-[#6B6B73] leading-relaxed pt-1 border-t border-[#F1F1F3]">
-                Knowly AI menerapkan protokol anti-halusinasi: jika konteks dokumen tidak memuat informasi yang Anda tanyakan, sistem akan secara jujur menjawab <span className="font-semibold text-[#111113]">"tidak ditemukan di dokumen"</span> dan tidak akan menebak atau mengarang fakta.
+                Knowly AI menerapkan protokol anti-halusinasi: jika konteks dokumen tidak memuat informasi yang Anda tanyakan, sistem akan secara jujur menjawab <span className="font-semibold text-[#111113]">&quot;tidak ditemukan di dokumen&quot;</span> dan tidak akan menebak atau mengarang fakta.
               </p>
             </details>
           </div>

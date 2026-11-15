@@ -121,7 +121,6 @@ export function NotchPill() {
         ref={pillRef}
         tabIndex={0}
         role="region"
-        aria-expanded={isExpanded}
         aria-label="Knowly Dynamic Island Notch"
         onFocus={() => {
           setIsFocused(true);
