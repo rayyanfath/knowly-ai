@@ -125,7 +125,7 @@ export function MessageView({
       </div>
 
       {/* Message Action Bar (Timestamp, Copy, Feedback) */}
-      <div className="flex items-center justify-between pl-11 pr-2 text-xs text-zinc-400 select-none">
+      <div className="flex items-center justify-between pl-11 pr-2 text-xs text-zinc-400">
         <span className="text-[11px] text-zinc-400">
           {formatTime(message.created_at)}
         </span>

@@ -12,16 +12,28 @@ import { Input } from "@/components/ui/input";
 import { UploadZone } from "@/components/upload-zone";
 import { useDocuments } from "@/hooks/use-documents";
 import { useLanguage } from "@/hooks/use-language";
+import { useUser } from "@/contexts/user-context";
 import type { DocumentItem, DocumentStatus } from "@/lib/schemas";
 
 export default function DashboardPage() {
   const { t } = useLanguage();
+  const user = useUser();
   const [activeModel, setActiveModel] = useState<string>("gpt-6-luna");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<DocumentStatus | "">("");
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
 
   const { items, total, error, loading, refresh } = useDocuments(query, status);
+
+  // Extract first name from email: "rayyan12@gmail.com" → "Rayyan"
+  const firstName = (() => {
+    if (!user?.email) return null;
+    const local = user.email.split("@")[0] ?? "";
+    const cleaned = local.replace(/[0-9_.-]+$/g, "");
+    const name = cleaned || local;
+    if (!name) return null;
+    return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+  })();
 
   const filters: { value: DocumentStatus | ""; label: string }[] = [
     { value: "", label: t("doc.all_status") },
@@ -70,7 +82,7 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="flex h-full w-full flex-col overflow-y-auto overflow-x-hidden bg-[#fafbfc] select-none scroll-smooth">
+    <div className="flex h-full w-full flex-col overflow-y-auto overflow-x-hidden bg-[#fafbfc] scroll-smooth">
       {/* 1. Full Screen Cinematic Video Section */}
       <section
         aria-label="Hero Video & Model Selector"
@@ -139,7 +151,7 @@ export default function DashboardPage() {
           {/* Header Gambar 1: Halo, selamat datang */}
           <header className="flex flex-col gap-1">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900">
-              Halo, selamat datang
+              {firstName ? `Halo, ${firstName}!` : "Halo, selamat datang"}
             </h1>
             <p className="text-sm text-zinc-500">
               Upload PDF, tanya apa saja, dan cek sumber jawabannya per halaman.
@@ -450,7 +462,7 @@ export default function DashboardPage() {
         <section
           id="study-suite-section"
           aria-label="Fitur Belajar Mahasiswa"
-          className="border-t border-[#eaecf0] bg-white py-8 sm:py-12 px-4 sm:px-8 lg:px-12 select-none"
+          className="border-t border-[#eaecf0] bg-white py-8 sm:py-12 px-4 sm:px-8 lg:px-12"
         >
           <div className="mx-auto w-full max-w-[1550px]">
             <StudySuite

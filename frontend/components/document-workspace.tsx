@@ -67,7 +67,7 @@ export function DocumentWorkspace({
   };
 
   return (
-    <div className={`flex flex-col overflow-hidden bg-white select-none ${className}`}>
+    <div className={`flex flex-col overflow-hidden bg-white ${className}`}>
       {/* Workspace Sub-header: Document Title & Switcher & Mobile View Tabs */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#d8dce4] bg-[#eceff3] px-3 sm:px-4">
         <div className="flex items-center gap-2 min-w-0">

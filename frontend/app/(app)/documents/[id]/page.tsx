@@ -85,7 +85,7 @@ export default function DocumentPage() {
   };
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-white select-none">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-white">
       {/* Mobile & Tablet Header Bar */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#d8dce4] bg-[#eceff3] px-3 sm:px-4">
         <div className="flex items-center gap-2 min-w-0">

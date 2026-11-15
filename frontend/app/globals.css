@@ -29,6 +29,16 @@ body {
   @apply bg-background font-sans text-foreground antialiased;
 }
 
+/* Blue text selection highlight across the entire site */
+::selection {
+  background-color: #3b82f6;
+  color: #ffffff;
+}
+::-moz-selection {
+  background-color: #3b82f6;
+  color: #ffffff;
+}
+
 :focus-visible {
   outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;

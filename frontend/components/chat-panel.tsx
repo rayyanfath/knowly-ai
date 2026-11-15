@@ -470,7 +470,7 @@ export function ChatPanel({
         )}
 
         {empty && (
-          <div className="mx-auto max-w-sm pt-8 text-center select-none">
+          <div className="mx-auto max-w-sm pt-8 text-center">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f5a623]/15 text-[#f5a623] shadow-xs">
               <Sparkles className="h-6 w-6" />
             </div>

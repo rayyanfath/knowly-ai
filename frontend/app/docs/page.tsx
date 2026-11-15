@@ -35,7 +35,7 @@ export default function ApiDocsPage() {
   const SWAGGER_DOCS_URL = PROD_API_BASE.replace(/\/api\/v1\/?$/, "") + "/docs";
 
   return (
-    <div className="min-h-screen bg-[#fafbfc] text-zinc-900 select-none pb-20">
+    <div className="min-h-screen bg-[#fafbfc] text-zinc-900 pb-20">
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-[#eaecf0] bg-white/95 px-6 backdrop-blur-md">
         <div className="flex items-center gap-4">

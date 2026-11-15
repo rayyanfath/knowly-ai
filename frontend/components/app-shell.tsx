@@ -11,6 +11,7 @@ import { ProfileModal } from "@/components/modals/profile-modal";
 import { SettingsModal } from "@/components/modals/settings-modal";
 import { ToolsModal } from "@/components/modals/tools-modal";
 import { UploadModal } from "@/components/modals/upload-modal";
+import { UserProvider } from "@/contexts/user-context";
 import { useRequireAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/hooks/use-language";
 
@@ -66,7 +67,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white w-full">
         <DocTopBar />
         <main className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-white w-full">
-          {children}
+          <UserProvider user={user}>
+            {children}
+          </UserProvider>
         </main>
       </div>
 
