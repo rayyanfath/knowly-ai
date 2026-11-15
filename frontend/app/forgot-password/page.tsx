@@ -91,7 +91,7 @@ function useTurnstile() {
 
   const getToken = useCallback(() => token, [token]);
 
-  return { containerRef, renderWidget, reset, getToken, token, ready, enabled: !!CF_TURNSTILE_SITE_KEY };
+  return { containerRef, renderWidget, reset, getToken, token, ready, enabled: true };
 }
 
 export default function ForgotPasswordPage() {
