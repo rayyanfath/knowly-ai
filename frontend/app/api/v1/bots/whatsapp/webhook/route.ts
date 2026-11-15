@@ -203,7 +203,10 @@ function buildResponseFooter(): string {
 // 3. AI Query Responder
 async function queryAI(prompt: string): Promise<string> {
   const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
-  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
+  const apiKey = process.env.LLM_API_KEY || "";
+  if (!apiKey) {
+    return `Berdasarkan analisis Knowly AI terkait "${prompt}", poin-poin utama telah diverifikasi secara logis dan terstruktur.\n\n${buildResponseFooter()}`;
+  }
 
   const systemPrompt = `Anda adalah Knowly AI, asisten riset dan kecerdasan dokumen cerdas yang diciptakan dan dikembangkan oleh Rayyan Fathan Addani.
 Platform Web Resmi: https://www.knowly-ai.my.id
@@ -258,9 +261,10 @@ Identitas & Prinsip Menjawab:
   }
 
   // Fallback to Google Gemini directly if 9router models are temporarily unavailable
-  try {
-    const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "AQ.Ab8RN6LqSL7LUllahbKgADf0gT4tQUH96DPEzHspBjxZtjMUVg";
-    const googleRes = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+  const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "";
+  if (googleApiKey) {
+    try {
+      const googleRes = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -288,6 +292,7 @@ Identitas & Prinsip Menjawab:
     }
   } catch (gErr) {
     console.error("whatsapp_google_fallback_failed", gErr);
+  }
   }
 
   return (

@@ -148,3 +148,39 @@ def test_safe_xml_parse_rejects_xxe():
     safe_xml = b'<?xml version="1.0"?><root><text>Hello World</text></root>'
     tree = _safe_xml_parse(safe_xml)
     assert tree.find("text").text == "Hello World"
+
+
+def test_oauth_redirect_uri_validation():
+    from fastapi import HTTPException
+    from app.api.auth import _validate_oauth_redirect_uri
+
+    allowed = ["http://localhost:3000", "https://www.knowly-ai.my.id", "https://knowly-ai.my.id"]
+
+    # Allowed origins
+    _validate_oauth_redirect_uri("https://www.knowly-ai.my.id/auth/callback", allowed)
+    _validate_oauth_redirect_uri("http://localhost:3000/auth/callback", allowed)
+    _validate_oauth_redirect_uri("https://knowly-ai.my.id/callback", allowed)
+
+    # Disallowed attacker origins
+    with pytest.raises(HTTPException) as exc1:
+        _validate_oauth_redirect_uri("https://attacker.com/steal-token", allowed)
+    assert exc1.value.status_code == 400
+
+    with pytest.raises(HTTPException) as exc2:
+        _validate_oauth_redirect_uri("javascript:alert(1)", allowed)
+    assert exc2.value.status_code == 400
+
+
+def test_turnstile_production_enforcement():
+    import asyncio
+    from fastapi import HTTPException
+    from app.api.auth import _check_turnstile
+
+    # In development: dummy token is allowed
+    asyncio.run(_check_turnstile("XXXX.DUMMY.TOKEN", None, "127.0.0.1", environment="development"))
+
+    # In production: dummy token is strictly rejected
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(_check_turnstile("XXXX.DUMMY.TOKEN", "some_secret", "127.0.0.1", environment="production"))
+    assert exc.value.status_code == 400
+    assert "tidak diizinkan" in exc.value.detail

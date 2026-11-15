@@ -25,34 +25,75 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _validate_oauth_redirect_uri(redirect_uri: str, allowed_origins: list[str]) -> None:
+    """Ensure OAuth redirect_uri is within allowed CORS origins or local development domains."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(redirect_uri)
+    if parsed.scheme not in ("http", "https"):
+        raise HTTPException(status_code=400, detail="redirect_uri skema tidak valid.")
+
+    origin = f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+    normalized_allowed = [o.rstrip("/") for o in allowed_origins]
+
+    is_localhost = parsed.hostname in ("localhost", "127.0.0.1")
+    if origin not in normalized_allowed and not is_localhost:
+        raise HTTPException(
+            status_code=400,
+            detail="redirect_uri tidak terdaftar dalam domain yang diizinkan.",
+        )
+
+
 async def _check_turnstile(
     token: str | None,
     secret_configured: str | None,
     client_ip: str | None,
+    environment: str = "development",
 ) -> None:
+    is_prod = environment.strip().lower() in ("production", "prod")
+
     if not secret_configured:
         if token:
-            # Client sent a token but server has no secret to verify it — use Cloudflare test key.
+            if is_prod:
+                raise HTTPException(
+                    status_code=400,
+                    detail="CF_TURNSTILE_SECRET harus dikonfigurasi di lingkungan produksi.",
+                )
+            # Client sent a token but server has no secret to verify it — use Cloudflare test key in dev.
             secret_configured = "1x0000000000000000000000000000000AA"
         else:
-            # Neither secret nor token: Turnstile is not configured. Log warning and skip.
+            if is_prod:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Verifikasi keamanan Cloudflare Turnstile wajib di lingkungan produksi.",
+                )
+            # Neither secret nor token: Turnstile is not configured. Log warning and skip in dev.
             logger.warning(
                 "turnstile_not_configured",
                 extra={"ctx": {"client_ip": client_ip,
                                "hint": "Set CF_TURNSTILE_SECRET to enable Turnstile verification."}},
             )
             return
+
     if not token:
         raise HTTPException(
             status_code=400,
             detail="Verifikasi keamanan Cloudflare Turnstile diperlukan.",
         )
+
     if token.startswith("XXXX.DUMMY") or token == "dummy-token-for-dev":
+        if is_prod:
+            raise HTTPException(
+                status_code=400,
+                detail="Token pengujian Turnstile tidak diizinkan di lingkungan produksi.",
+            )
         # Dev testing token: always accept on local dev without external network dependency
         return
+
     valid = await verify_turnstile(token, secret_configured, remote_ip=client_ip)
-    if not valid and secret_configured != "1x0000000000000000000000000000000AA":
+    if not valid and not is_prod and secret_configured != "1x0000000000000000000000000000000AA":
         valid = await verify_turnstile(token, "1x0000000000000000000000000000000AA", remote_ip=client_ip)
+
     if not valid:
         raise HTTPException(
             status_code=400,
@@ -68,7 +109,7 @@ async def register(
     c: Container = Depends(get_container),
 ) -> User:
     client_ip = request.client.host if request.client else None
-    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip, c.settings.environment)
     return c.auth.register(body.email, body.password)
 
 
@@ -80,7 +121,7 @@ async def login(
     c: Container = Depends(get_container),
 ) -> TokenResponse:
     client_ip = request.client.host if request.client else None
-    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip, c.settings.environment)
     token = c.auth.login(body.email, body.password)
     is_prod = c.settings.environment == "production"
     response.set_cookie(
@@ -102,7 +143,7 @@ async def forgot_password(
     c: Container = Depends(get_container),
 ) -> ForgotPasswordResponse:
     client_ip = request.client.host if request.client else None
-    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip, c.settings.environment)
     await c.auth.request_password_reset(
         email=body.email,
         base_url=c.settings.app_base_url,
@@ -124,7 +165,7 @@ async def reset_password(
     c: Container = Depends(get_container),
 ) -> ResetPasswordResponse:
     client_ip = request.client.host if request.client else None
-    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip)
+    await _check_turnstile(body.cf_turnstile_token, c.settings.cf_turnstile_secret, client_ip, c.settings.environment)
     c.auth.reset_password(token=body.token, new_password=body.new_password)
     return ResetPasswordResponse(
         message="Kata sandi berhasil diperbarui. Silakan masuk menggunakan kata sandi baru Anda."
@@ -136,6 +177,7 @@ async def reset_password(
 def get_google_auth_url(
     redirect_uri: str = Query(...), c: Container = Depends(get_container)
 ) -> GoogleUrlResponse:
+    _validate_oauth_redirect_uri(redirect_uri, c.settings.cors_origin_list)
     client_id = c.settings.google_client_id
     if not client_id:
         raise HTTPException(
@@ -160,6 +202,7 @@ def get_google_auth_url(
 async def google_callback(
     body: GoogleCallbackRequest, c: Container = Depends(get_container)
 ) -> TokenResponse:
+    _validate_oauth_redirect_uri(body.redirect_uri, c.settings.cors_origin_list)
     client_id = c.settings.google_client_id
     client_secret = c.settings.google_client_secret
     if not client_id or not client_secret:
@@ -180,6 +223,7 @@ async def google_callback(
 def get_github_auth_url(
     redirect_uri: str = Query(...), c: Container = Depends(get_container)
 ) -> OAuthUrlResponse:
+    _validate_oauth_redirect_uri(redirect_uri, c.settings.cors_origin_list)
     client_id = c.settings.github_client_id
     if not client_id:
         raise HTTPException(
@@ -201,6 +245,7 @@ def get_github_auth_url(
 async def github_callback(
     body: OAuthCallbackRequest, c: Container = Depends(get_container)
 ) -> TokenResponse:
+    _validate_oauth_redirect_uri(body.redirect_uri, c.settings.cors_origin_list)
     client_id = c.settings.github_client_id
     client_secret = c.settings.github_client_secret
     if not client_id or not client_secret:
@@ -221,6 +266,7 @@ async def github_callback(
 def get_microsoft_auth_url(
     redirect_uri: str = Query(...), c: Container = Depends(get_container)
 ) -> OAuthUrlResponse:
+    _validate_oauth_redirect_uri(redirect_uri, c.settings.cors_origin_list)
     client_id = c.settings.microsoft_client_id
     if not client_id:
         raise HTTPException(
@@ -244,6 +290,7 @@ def get_microsoft_auth_url(
 async def microsoft_callback(
     body: OAuthCallbackRequest, c: Container = Depends(get_container)
 ) -> TokenResponse:
+    _validate_oauth_redirect_uri(body.redirect_uri, c.settings.cors_origin_list)
     client_id = c.settings.microsoft_client_id
     client_secret = c.settings.microsoft_client_secret
     if not client_id or not client_secret:

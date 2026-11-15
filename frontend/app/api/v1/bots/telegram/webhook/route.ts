@@ -493,7 +493,7 @@ async function queryMultiModelEnsemble(params: {
 }): Promise<{ text: string; modelUsed: string }> {
   const { prompt, modelKey, documentContext } = params;
   const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
-  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
+  const apiKey = process.env.LLM_API_KEY || "";
 
   // Build candidate models order based on user selection
   let candidateModelIds: string[] = [];
@@ -609,9 +609,10 @@ Instruksi: Jawab pertanyaan di atas berlandaskan DOKUMEN RUJUKAN AKTIF dengan ak
   }
 
   // Fallback to Google Gemini directly if 9router models are temporarily unavailable
-  try {
-    const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "AQ.Ab8RN6LqSL7LUllahbKgADf0gT4tQUH96DPEzHspBjxZtjMUVg";
-    const googleRes = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+  const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "";
+  if (googleApiKey) {
+    try {
+      const googleRes = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -639,6 +640,7 @@ Instruksi: Jawab pertanyaan di atas berlandaskan DOKUMEN RUJUKAN AKTIF dengan ak
   } catch (gErr) {
     console.error("google_fallback_failed", gErr);
   }
+  }
 
   return {
     text:
@@ -664,48 +666,50 @@ Platform Web: https://www.knowly-ai.my.id
 Jawablah secara cerdas, mendalam, jelas, berbobot, terstruktur rapi. Jika menulis rumus atau perhitungan matematika, wajib gunakan format teks bersih dan simbol Unicode yang ramah dibaca dan mudah dimengerti oleh semua kalangan, JANGAN PERNAH gunakan sintaks kode LaTeX mentah.`;
 
   // 1. Primary High-Speed Vision Engine: Google Gemini Flash (3.8 / 3.1)
-  const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "AQ.Ab8RN6LqSL7LUllahbKgADf0gT4tQUH96DPEzHspBjxZtjMUVg";
+  const googleApiKey = process.env.LLM_FALLBACK_API_KEY || "";
   const googleBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
-  try {
-    const res = await fetch(googleBaseUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${googleApiKey}`,
-      },
-      body: JSON.stringify({
-        model: "gemini-3.1-flash-lite",
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: promptText },
-              { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64Img}` } },
-            ],
-          },
-        ],
-        max_tokens: 2500,
-        temperature: 0.2,
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
+  if (googleApiKey) {
+    try {
+      const res = await fetch(googleBaseUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${googleApiKey}`,
+        },
+        body: JSON.stringify({
+          model: "gemini-3.1-flash-lite",
+          messages: [
+            { role: "system", content: systemPrompt },
+            {
+              role: "user",
+              content: [
+                { type: "text", text: promptText },
+                { type: "image_url", image_url: { url: `data:image/jpeg;base64,${base64Img}` } },
+              ],
+            },
+          ],
+          max_tokens: 2500,
+          temperature: 0.2,
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
 
-    if (res.ok) {
-      const data = await res.json();
-      const content = data.choices?.[0]?.message?.content;
-      if (typeof content === "string" && content.trim().length > 0) {
-        return content.trim();
+      if (res.ok) {
+        const data = await res.json();
+        const content = data.choices?.[0]?.message?.content;
+        if (typeof content === "string" && content.trim().length > 0) {
+          return content.trim();
+        }
       }
+    } catch (err) {
+      console.error("google_vision_failed, trying 9router fallback", err);
     }
-  } catch (err) {
-    console.error("google_vision_failed, trying 9router fallback", err);
   }
 
   // 2. Secondary Vision Engine: 9router
   const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
-  const apiKey = process.env.LLM_API_KEY || "sk-6c73303e4816cc31-7mt93u-9ca827ed";
+  const apiKey = process.env.LLM_API_KEY || "";
   const fallbackModels = ["claude-combobasah", "ag/gemini-3.8-flash"];
 
   for (const model of fallbackModels) {
