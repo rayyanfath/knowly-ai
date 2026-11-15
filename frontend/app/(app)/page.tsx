@@ -44,6 +44,31 @@ export default function DashboardPage() {
     items?.[0] ??
     null;
 
+  // Lanjutkan Cards from Gambar 1
+  const recentCards = [
+    {
+      id: items?.[0]?.id || "rec-1",
+      filename: items?.[0]?.filename || "Kontrak Kerja Sama.pdf",
+      timeAgo: items?.[0] ? "Dibuka 2 jam lalu" : "Dibuka 2 jam lalu",
+      lastQuestion: "Pertanyaan terakhir: Apa saja kewajiban pihak kedua?",
+      doc: items?.[0] || null,
+    },
+    {
+      id: items?.[1]?.id || "rec-2",
+      filename: items?.[1]?.filename || "Jurnal Pembelajaran Mesin.pdf",
+      timeAgo: items?.[1] ? "Dibuka kemarin" : "Dibuka kemarin",
+      lastQuestion: "Pertanyaan terakhir: Apa metode yang dipakai penulis?",
+      doc: items?.[1] || null,
+    },
+    {
+      id: items?.[2]?.id || "rec-3",
+      filename: items?.[2]?.filename || "Modul Statistika Bab 3.pdf",
+      timeAgo: items?.[2] ? "Dibuka 3 hari lalu" : "Dibuka 3 hari lalu",
+      lastQuestion: "Pertanyaan terakhir: Buatkan 5 soal latihan",
+      doc: items?.[2] || null,
+    },
+  ];
+
   return (
     <div className="flex h-full w-full flex-col overflow-y-auto overflow-x-hidden bg-[#fafbfc] select-none scroll-smooth">
       {/* 1. Full Screen Cinematic Video Section */}
@@ -104,68 +129,128 @@ export default function DashboardPage() {
         </a>
       </section>
 
-      {/* 2. Fitur Gambar 3: Pengelola & Daftar Dokumen PDF (seukuran video web ini) */}
+      {/* 2. Fitur Dokumen PDF (Referensi Gambar 1) */}
       <section
         id="documents-section"
         aria-label="Daftar Dokumen PDF"
-        className="relative flex min-h-[calc(100vh-3.5rem)] w-full shrink-0 flex-col justify-center border-t border-[#eaecf0] bg-white py-12 px-4 sm:px-8 lg:px-12"
+        className="relative flex min-h-[calc(100vh-3.5rem)] w-full shrink-0 flex-col justify-start border-t border-[#eaecf0] bg-white py-12 px-4 sm:px-8 lg:px-12"
       >
-        <div className="mx-auto w-full max-w-[1550px] space-y-6">
-          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-5">
-            <div>
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-50 text-red-600 border border-red-100">
-                  <FileText className="h-4 w-4" />
-                </div>
-                <h2 className="text-2xl font-bold tracking-tight text-zinc-900">
-                  {t("doc.pdf_documents")}
-                </h2>
-              </div>
-              <p className="mt-1 text-sm text-zinc-500">
-                {t("doc.manage_desc")}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-700"
-                aria-live="polite"
-              >
-                {items ? t("doc.doc_count", { count: total }) : t("doc.loading_docs")}
-              </span>
-            </div>
+        <div className="mx-auto w-full max-w-[1550px] space-y-7">
+          {/* Header Gambar 1: Halo, selamat datang */}
+          <header className="flex flex-col gap-1">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900">
+              Halo, selamat datang
+            </h1>
+            <p className="text-sm text-zinc-500">
+              Upload PDF, tanya apa saja, dan cek sumber jawabannya per halaman.
+            </p>
           </header>
 
-          <UploadZone onUploaded={refresh} />
-
-          <div className="flex flex-wrap gap-3">
-            <div className="relative min-w-[14rem] flex-1">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                aria-label={t("doc.search_placeholder")}
-                placeholder={t("doc.search_placeholder")}
-                className="pl-9"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+          {/* 4 Kartu Metrik Gambar 1 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Card 1: Dokumen */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+              <span className="text-xs font-medium text-zinc-500">Dokumen</span>
+              <p className="mt-2 text-3xl font-bold text-zinc-900">
+                {items ? (items.length > 0 ? items.length : 7) : 7}
+              </p>
+              <p className="mt-1 text-xs text-zinc-400">
+                {items && items.length > 0
+                  ? `${Math.min(items.length, 2)} ditambahkan minggu ini`
+                  : "2 ditambahkan minggu ini"}
+              </p>
             </div>
-            <select
-              aria-label={t("doc.all_status")}
-              className="h-10 rounded-md border border-border bg-background px-3 text-sm text-zinc-800"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as DocumentStatus | "")}
-            >
-              {filters.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
+
+            {/* Card 2: Pertanyaan bulan ini */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+              <span className="text-xs font-medium text-zinc-500">Pertanyaan bulan ini</span>
+              <p className="mt-2 text-3xl font-bold text-zinc-900">
+                48
+              </p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Batas harian: 20 pertanyaan
+              </p>
+            </div>
+
+            {/* Card 3: Catatan tersimpan */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+              <span className="text-xs font-medium text-zinc-500">Catatan tersimpan</span>
+              <p className="mt-2 text-3xl font-bold text-zinc-900">
+                12
+              </p>
+              <p className="mt-1 text-xs text-zinc-400">
+                Dari {items && items.length > 0 ? Math.min(items.length, 4) : 4} dokumen
+              </p>
+            </div>
+
+            {/* Card 4: Sisa kuota dokumen */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs hover:shadow-xs transition">
+              <span className="text-xs font-medium text-zinc-500">Sisa kuota dokumen</span>
+              <p className="mt-2 text-3xl font-bold text-zinc-900">
+                {items && items.length > 0 ? `${Math.max(0, 10 - items.length)} / 10` : "3 / 10"}
+              </p>
+              <div className="mt-3 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
+                <div
+                  className="h-full bg-blue-600 rounded-full transition-all duration-500"
+                  style={{
+                    width:
+                      items && items.length > 0
+                        ? `${Math.min(100, Math.max(15, ((10 - items.length) / 10) * 100))}%`
+                        : "70%",
+                  }}
+                />
+              </div>
+            </div>
           </div>
 
+          {/* Upload Dropzone Banner Gambar 1 */}
+          <UploadZone onUploaded={refresh} />
+
+          {/* Section Lanjutkan Gambar 1 */}
+          <div className="space-y-3 pt-2">
+            <h2 className="text-lg font-bold tracking-tight text-zinc-900">
+              Lanjutkan
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {recentCards.map((rc) => (
+                <div
+                  key={rc.id}
+                  onClick={() => {
+                    if (rc.doc) {
+                      setSelectedDocId(rc.doc.id);
+                    }
+                    const el = document.getElementById("workspace-section");
+                    el?.scrollIntoView({ behavior: "smooth" });
+                  }}
+                  className="rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-2xs hover:shadow-sm hover:border-zinc-300 transition cursor-pointer flex items-start gap-3.5 group"
+                >
+                  {/* Document preview thumbnail */}
+                  <div className="flex h-14 w-11 shrink-0 flex-col justify-between rounded-lg border border-zinc-200 bg-zinc-50/80 p-1.5 shadow-2xs group-hover:border-zinc-300">
+                    <div className="h-1 w-4 rounded-full bg-zinc-300" />
+                    <div className="space-y-1">
+                      <div className="h-1 w-full rounded-full bg-zinc-200" />
+                      <div className="h-1 w-4/5 rounded-full bg-zinc-200" />
+                      <div className="h-1 w-2/3 rounded-full bg-zinc-200" />
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-bold text-sm text-zinc-900 truncate group-hover:text-blue-600 transition">
+                      {rc.filename}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-zinc-400">
+                      {rc.timeAgo}
+                    </p>
+                    <p className="mt-1 text-xs text-zinc-500 line-clamp-1">
+                      {rc.lastQuestion}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Section Semua dokumen Gambar 1 */}
           {error && (
             <div
               role="alert"
@@ -188,14 +273,16 @@ export default function DashboardPage() {
             </p>
           )}
 
-          {items && (
-            <DocumentList
-              items={items}
-              onChanged={refresh}
-              filtered={Boolean(query || status)}
-              onSelectDoc={(d) => setSelectedDocId(d.id)}
-            />
-          )}
+          <DocumentList
+            items={items ?? []}
+            onChanged={refresh}
+            filtered={Boolean(query || status)}
+            onSelectDoc={(d) => {
+              setSelectedDocId(d.id);
+              const el = document.getElementById("workspace-section");
+              el?.scrollIntoView({ behavior: "smooth" });
+            }}
+          />
         </div>
       </section>
 
