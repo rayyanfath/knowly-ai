@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bot, ChevronDown, FileText, Search, Sparkles, Zap } from "lucide-react";
 import Link from "next/link";
 import { AsciiLogoShowcase } from "@/components/ascii-logo-showcase";
@@ -13,7 +13,8 @@ import { UploadZone } from "@/components/upload-zone";
 import { useDocuments } from "@/hooks/use-documents";
 import { useLanguage } from "@/hooks/use-language";
 import { useUser } from "@/contexts/user-context";
-import type { DocumentItem, DocumentStatus } from "@/lib/schemas";
+import { api } from "@/lib/api";
+import type { DocumentItem, DocumentStatus, UsageStats } from "@/lib/schemas";
 
 export default function DashboardPage() {
   const { t } = useLanguage();
@@ -24,6 +25,28 @@ export default function DashboardPage() {
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
 
   const { items, total, error, loading, refresh } = useDocuments(query, status);
+
+  // --- Live stats from backend (integrated with Profile Modal data) ---
+  const [sessionCount, setSessionCount] = useState<number>(0);
+  const [usageStats, setUsageStats] = useState<UsageStats | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    // Fetch total chat sessions (same as Profile Modal)
+    api
+      .listSessions(undefined, controller.signal)
+      .then((sessions) => setSessionCount(sessions.length))
+      .catch(() => {});
+
+    // Fetch usage stats (questions today, credits, limits)
+    api
+      .getUsageStats(controller.signal)
+      .then(setUsageStats)
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, []);
 
   // Extract first name from email: "rayyan12@gmail.com" → "Rayyan"
   const firstName = (() => {
@@ -158,53 +181,69 @@ export default function DashboardPage() {
             </p>
           </header>
 
-          {/* 4 Kartu Metrik Gambar 2 */}
+          {/* 4 Kartu Metrik — terintegrasi dengan backend (sama seperti Profil Pengguna) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: Dokumen */}
+            {/* Card 1: Dokumen PDF (real count from useDocuments → same as Profile "Dokumen PDF") */}
             <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
               <span className="text-xs font-medium text-zinc-500">Dokumen</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
-                7
+                {total}
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                2 ditambahkan minggu ini
+                {usageStats
+                  ? `Maks. ${usageStats.limits.max_documents_total} dokumen`
+                  : "Penyimpanan terenkripsi"}
               </p>
             </div>
 
-            {/* Card 2: Pertanyaan bulan ini */}
+            {/* Card 2: Sesi Tanya Jawab (real count from listSessions → same as Profile "Sesi Tanya Jawab") */}
             <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
-              <span className="text-xs font-medium text-zinc-500">Pertanyaan bulan ini</span>
+              <span className="text-xs font-medium text-zinc-500">Sesi Tanya Jawab</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
-                48
+                {sessionCount}
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                Batas harian: 20 pertanyaan
+                Riwayat RAG & Sitasi Aktif
               </p>
             </div>
 
-            {/* Card 3: Catatan tersimpan */}
+            {/* Card 3: Kredit AI tersisa (real from usageStats) */}
             <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
-              <span className="text-xs font-medium text-zinc-500">Catatan tersimpan</span>
+              <span className="text-xs font-medium text-zinc-500">Kredit AI</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
-                12
+                {usageStats ? `${usageStats.credits_balance}` : "—"}
+                <span className="text-base font-normal text-zinc-400">
+                  {usageStats ? ` / ${usageStats.credits_total}` : ""}
+                </span>
               </p>
               <p className="mt-1 text-xs text-zinc-400">
-                Dari 4 dokumen
+                {usageStats
+                  ? `${usageStats.limits.credits_per_month} kredit/bulan`
+                  : "Memuat…"}
               </p>
             </div>
 
-            {/* Card 4: Sisa kuota dokumen */}
+            {/* Card 4: Sisa kuota dokumen (real: max_documents_total - total) */}
             <div className="rounded-2xl border border-zinc-200/80 bg-white p-5 shadow-2xs">
               <span className="text-xs font-medium text-zinc-500">Sisa kuota dokumen</span>
               <p className="mt-2 text-3xl font-bold text-zinc-900">
-                3 / 10
+                {usageStats
+                  ? `${Math.max(0, usageStats.limits.max_documents_total - total)}`
+                  : "—"}
+                <span className="text-base font-normal text-zinc-400">
+                  {usageStats ? ` / ${usageStats.limits.max_documents_total}` : ""}
+                </span>
               </p>
-              <div className="mt-3.5 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
-                <div
-                  className="h-full bg-blue-600 rounded-full transition-all duration-500"
-                  style={{ width: "35%" }}
-                />
-              </div>
+              {usageStats && (
+                <div className="mt-3.5 h-1.5 w-full rounded-full bg-zinc-100 overflow-hidden">
+                  <div
+                    className="h-full bg-blue-600 rounded-full transition-all duration-500"
+                    style={{
+                      width: `${Math.min(100, (total / usageStats.limits.max_documents_total) * 100)}%`,
+                    }}
+                  />
+                </div>
+              )}
             </div>
           </div>
 
