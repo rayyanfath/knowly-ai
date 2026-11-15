@@ -8,8 +8,21 @@ import { api, ApiError } from "@/lib/api";
 import { Footer } from "@/components/footer";
 import { AsciiLogoShowcase } from "@/components/ascii-logo-showcase";
 
-const CF_TURNSTILE_SITE_KEY =
-  process.env.NEXT_PUBLIC_CF_TURNSTILE_SITE_KEY || "1x00000000000000000000AA";
+function getTurnstileSiteKey(): string {
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host.endsWith(".local") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("10.")
+    ) {
+      return "1x00000000000000000000AA";
+    }
+  }
+  return process.env.NEXT_PUBLIC_CF_TURNSTILE_SITE_KEY || "1x00000000000000000000AA";
+}
 
 function useTurnstile() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -19,7 +32,8 @@ function useTurnstile() {
   const hasRenderedRef = useRef(false);
 
   const renderWidget = useCallback(() => {
-    if (!containerRef.current || !CF_TURNSTILE_SITE_KEY || hasRenderedRef.current) return;
+    const siteKey = getTurnstileSiteKey();
+    if (!containerRef.current || !siteKey || hasRenderedRef.current) return;
     const w = window as unknown as {
       turnstile?: {
         render: (el: HTMLElement, opts: Record<string, unknown>) => string;
@@ -32,7 +46,7 @@ function useTurnstile() {
     try {
       hasRenderedRef.current = true;
       widgetIdRef.current = w.turnstile.render(containerRef.current, {
-        sitekey: CF_TURNSTILE_SITE_KEY,
+        sitekey: siteKey,
         callback: (tok: string) => {
           setToken(tok);
           setReady(true);
@@ -42,6 +56,15 @@ function useTurnstile() {
           setReady(false);
         },
         "error-callback": () => {
+          if (typeof window !== "undefined") {
+            const host = window.location.hostname;
+            if (host === "localhost" || host === "127.0.0.1") {
+              const dummy = "XXXX.DUMMY.TOKEN.XXXX";
+              setToken(dummy);
+              setReady(true);
+              return;
+            }
+          }
           setToken(null);
           setReady(false);
         },
