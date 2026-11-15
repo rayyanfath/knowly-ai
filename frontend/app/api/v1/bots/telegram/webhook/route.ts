@@ -40,16 +40,16 @@ const AVAILABLE_MODELS: Record<
     desc: "Konteks raksasa, respons instan, dan analisis visual/gambar",
     family: "gemini",
   },
-  deepseek: {
+  spark: {
     id: "kr/deepseek-3.2",
-    name: "DeepSeek V3 / R1",
+    name: "Knowly 2.9 SPARK",
     tag: "🔬 Math & Logic Rigor",
     desc: "Spesialis logika formal, matematika presisi, dan kalkulasi ilmiah",
     family: "deepseek",
   },
-  coder: {
+  ven: {
     id: "kr/qwen3-coder-next",
-    name: "Qwen 3 Coder",
+    name: "Knowly 1.0 VEN",
     tag: "💻 Code & Engineering",
     desc: "Analisis kode program, arsitektur software, debugging & skrip",
     family: "qwen",
@@ -83,15 +83,19 @@ const MODEL_ALIASES: Record<string, string> = {
   "knowly-2.5": "flash",
   "gemini-flash": "flash",
 
-  "4": "deepseek",
-  deepseek: "deepseek",
-  r1: "deepseek",
-  v3: "deepseek",
+  "4": "spark",
+  spark: "spark",
+  "knowly-2.9": "spark",
+  deepseek: "spark",
+  r1: "spark",
+  v3: "spark",
 
-  "5": "coder",
-  coder: "coder",
-  qwen: "coder",
-  coding: "coder",
+  "5": "ven",
+  ven: "ven",
+  "knowly-1.0": "ven",
+  coder: "ven",
+  qwen: "ven",
+  coding: "ven",
 
   "6": "gemini",
   gemini: "gemini",
@@ -574,7 +578,7 @@ export async function POST(request: Request) {
         `• *Semua Model LLM Terpasang*: Otomatis menggunakan *${activeModelName}*.\n` +
         "• *Akurasi >99%*: Jawaban berlandaskan data dokumen asli tanpa halusinasi.\n\n" +
         "⚙️ *Perintah Penting:*\n" +
-        "• `/model` — Ganti model LLM (Claude Q-Jel, DeepSeek, GPT, Gemini, Coder, dll.)\n" +
+        "• `/model` — Ganti model LLM (Claude Q-Jel, Knowly SPARK, GP, Flash, Knowly VEN, dll.)\n" +
         "• `/docs` — Cek berkas yang sedang aktif di memori bot\n" +
         "• `/reset` — Hapus memori berkas untuk mulai riset baru\n" +
         "• `/help` — Panduan lengkap penggunaan\n\n" +
@@ -595,8 +599,8 @@ export async function POST(request: Request) {
         "   - `/model qjel` : Knowly 4.3 Q-Jel (Penalaran Rumit)\n" +
         "   - `/model gp` : Knowly 3.1 GP (Cepat & Serbabisa)\n" +
         "   - `/model flash` : Knowly 2.5 Flash (Konteks Panjang & Vision)\n" +
-        "   - `/model deepseek` : DeepSeek V3 / R1 (Matematika & Logika)\n" +
-        "   - `/model coder` : Qwen 3 Coder (Koding & Rekayasa Sistem)\n\n" +
+        "   - `/model spark` : Knowly 2.9 SPARK (Matematika & Logika Presisi)\n" +
+        "   - `/model ven` : Knowly 1.0 VEN (Koding & Rekayasa Sistem)\n\n" +
         "3. *Perintah Lain:*\n" +
         "   - `/docs` : Cek status dokumen yang aktif\n" +
         "   - `/reset` : Bersihkan dokumen lama dari memori\n\n" +
