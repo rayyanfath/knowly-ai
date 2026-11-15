@@ -54,8 +54,10 @@ def whatsapp_verify_webhook(
     hub_mode: str = Query(alias="hub.mode", default=""),
     hub_challenge: str = Query(alias="hub.challenge", default=""),
     hub_verify_token: str = Query(alias="hub.verify_token", default=""),
+    c: Container = Depends(get_container),
 ) -> Response:
-    challenge = whatsapp_bot.verify_webhook(hub_mode, hub_verify_token, hub_challenge)
+    expected = c.settings.whatsapp_verify_token or whatsapp_bot.verify_token
+    challenge = whatsapp_bot.verify_webhook(hub_mode, hub_verify_token, hub_challenge, expected_token=expected)
     if challenge:
         return Response(content=challenge, media_type="text/plain")
     return Response(content="Forbidden", status_code=403)

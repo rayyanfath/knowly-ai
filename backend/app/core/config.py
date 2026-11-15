@@ -109,6 +109,12 @@ class ConfigurationError(RuntimeError):
 
 
 def load_settings() -> Settings:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+    load_dotenv(".env")
+    load_dotenv("../.env")
+
     for key, val in list(os.environ.items()):
         stripped_key = key.strip()
         if stripped_key != key:
