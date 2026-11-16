@@ -103,7 +103,7 @@ export function NotchPill() {
   }, []);
 
   // Ear size (concave inverted corner radius)
-  const earSize = isMobile ? (isExpanded ? 18 : 12) : (isExpanded ? 24 : 16);
+  const earSize = isMobile ? (isExpanded ? 10 : 8) : (isExpanded ? 24 : 16);
 
   return (
     // Outer Wrapper with drop-shadow so the shadow follows the inverted corners
@@ -139,9 +139,11 @@ export function NotchPill() {
         }}
         style={{
           fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-          width: isExpanded ? "min(495px, calc(100vw - 24px))" : "165px",
-          height: "56px",
-          borderRadius: "0 0 22px 22px",
+          width: isMobile
+            ? (isExpanded ? "min(520px, calc(100vw - 20px))" : "145px")
+            : (isExpanded ? "min(520px, calc(100vw - 32px))" : "165px"),
+          height: isMobile ? "50px" : "56px",
+          borderRadius: isMobile ? "0 0 18px 18px" : "0 0 22px 22px",
           backgroundColor: "#FFFFFF",
           transition: prefersReducedMotion
             ? "width 150ms ease"
@@ -186,23 +188,23 @@ export function NotchPill() {
         {/* Content Container */}
         <div
           className={`flex h-full w-full items-center ${
-            isExpanded ? "justify-between px-3.5" : "justify-center px-3"
-          } gap-2 transition-all duration-300`}
+            isExpanded ? "justify-between px-2 sm:px-3.5" : "justify-center px-2 sm:px-3"
+          } gap-1 sm:gap-2 transition-all duration-300 overflow-hidden`}
         >
           {/* Logo & "Knowly AI" (Standby: Dead Center / Expanded: Left Side) */}
           <Link
             href="/"
             onClick={(e) => e.stopPropagation()}
-            className="flex items-center justify-center gap-2 transition-transform hover:scale-105 active:scale-95 shrink-0"
+            className="flex items-center justify-center gap-1 sm:gap-2 transition-transform hover:scale-105 active:scale-95 shrink-0"
             title="Knowly AI - Beranda"
           >
             <img
               src="/knowly-emblem-transparent.png"
               alt="Knowly AI"
-              className="h-6 w-6 object-contain drop-shadow-xs"
+              className="h-5 w-5 sm:h-6 sm:w-6 object-contain drop-shadow-xs"
             />
-            <span className="font-extrabold text-[13.5px] tracking-tight text-zinc-950 whitespace-nowrap">
-              Knowly AI
+            <span className="font-extrabold text-[12px] sm:text-[13.5px] tracking-tight text-zinc-950 whitespace-nowrap">
+              Knowly<span className="hidden xs:inline"> AI</span>
             </span>
           </Link>
 
@@ -217,7 +219,7 @@ export function NotchPill() {
                 ? "opacity 220ms ease 100ms, transform 220ms ease 100ms"
                 : "opacity 120ms ease, transform 120ms ease",
             }}
-            className="items-center gap-1.5 shrink-0"
+            className="items-center gap-0.5 sm:gap-1.5 shrink-0 max-w-full overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5"
           >
             {/* Language Toggle ID / EN */}
             <button
@@ -227,11 +229,11 @@ export function NotchPill() {
                 setLang(lang === "id" ? "en" : "id");
               }}
               title="Pilih Bahasa"
-              className="flex h-7 items-center gap-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 px-2 text-[10.5px] font-bold text-zinc-800 transition shadow-2xs"
+              className="flex h-6.5 sm:h-7 items-center gap-0.5 sm:gap-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 px-1.5 sm:px-2 text-[9.5px] sm:text-[10.5px] font-bold text-zinc-800 transition shadow-2xs shrink-0"
             >
-              <Globe className="h-3.5 w-3.5 text-zinc-500" />
+              <Globe className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-zinc-500" />
               <span>{lang.toUpperCase()}</span>
-              <span className="text-[8px] text-zinc-400 font-mono">▼</span>
+              <span className="text-[7.5px] sm:text-[8px] text-zinc-400 font-mono hidden xs:inline">▼</span>
             </button>
 
             {/* Upgrade Button */}
@@ -239,13 +241,13 @@ export function NotchPill() {
               href="/subscriptions"
               onClick={(e) => e.stopPropagation()}
               title="Tingkatkan Paket & Kuota AI (Upgrade)"
-              className="flex h-7 items-center rounded-lg border border-amber-300/80 bg-gradient-to-r from-amber-50 to-amber-100/90 px-2.5 text-[10.5px] font-extrabold text-amber-950 hover:bg-amber-100 hover:border-amber-400 shadow-2xs transition active:scale-95 shrink-0"
+              className="flex h-6.5 sm:h-7 items-center rounded-lg border border-amber-300/80 bg-gradient-to-r from-amber-50 to-amber-100/90 px-1.5 sm:px-2.5 text-[9.5px] sm:text-[10.5px] font-extrabold text-amber-950 hover:bg-amber-100 hover:border-amber-400 shadow-2xs transition active:scale-95 shrink-0"
             >
               Upgrade
             </Link>
 
             {/* Divider */}
-            <div className="h-4.5 w-px bg-zinc-200/90 mx-0.5 shrink-0" aria-hidden="true" />
+            <div className="h-4 sm:h-4.5 w-px bg-zinc-200/90 mx-0.5 shrink-0" aria-hidden="true" />
 
             {/* Tools (Wrench) */}
             <button
@@ -255,9 +257,9 @@ export function NotchPill() {
                 window.dispatchEvent(new CustomEvent("knowly:open-tools"));
               }}
               title="Alat & Utilitas Dokumen"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 transition shadow-2xs shrink-0"
+              className="flex h-6.5 w-6.5 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 transition shadow-2xs shrink-0"
             >
-              <Wrench className="h-4 w-4" />
+              <Wrench className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
 
             {/* Billing / Langganan (CreditCard) */}
@@ -265,9 +267,9 @@ export function NotchPill() {
               href="/billing"
               onClick={(e) => e.stopPropagation()}
               title="Langganan & Kuota AI"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition shadow-2xs shrink-0"
+              className="flex h-6.5 w-6.5 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-amber-600 hover:text-amber-700 hover:bg-amber-50 transition shadow-2xs shrink-0"
             >
-              <CreditCard className="h-4 w-4" />
+              <CreditCard className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </Link>
 
             {/* Help / Bantuan (HelpCircle) */}
@@ -278,9 +280,9 @@ export function NotchPill() {
                 window.dispatchEvent(new CustomEvent("knowly:open-help"));
               }}
               title="Bantuan & Panduan Penggunaan"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition shadow-2xs shrink-0"
+              className="flex h-6.5 w-6.5 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 transition shadow-2xs shrink-0"
             >
-              <HelpCircle className="h-4 w-4" />
+              <HelpCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
 
             {/* Profile Avatar with Active Green Dot */}
@@ -291,10 +293,10 @@ export function NotchPill() {
                 window.dispatchEvent(new CustomEvent("knowly:open-profile"));
               }}
               title="Profil Pengguna"
-              className="relative flex h-7 w-7 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 text-zinc-700 transition shadow-2xs shrink-0"
+              className="relative flex h-6.5 w-6.5 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 border border-zinc-200 text-zinc-700 transition shadow-2xs shrink-0"
             >
-              <User className="h-3.5 w-3.5" />
-              <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 ring-1.5 ring-white" />
+              <User className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <span className="absolute bottom-0 right-0 h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-emerald-500 ring-1 sm:ring-1.5 ring-white" />
             </button>
 
             {/* Logout (LogOut in red) */}
@@ -305,9 +307,9 @@ export function NotchPill() {
                 window.dispatchEvent(new CustomEvent("knowly:open-logout"));
               }}
               title="Keluar dari Akun"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-red-500 hover:text-red-600 hover:bg-red-50 transition shadow-2xs shrink-0"
+              className="flex h-6.5 w-6.5 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-red-500 hover:text-red-600 hover:bg-red-50 transition shadow-2xs shrink-0"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
           </div>
         </div>

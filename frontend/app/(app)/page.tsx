@@ -128,16 +128,17 @@ export default function DashboardPage() {
       {/* 1. Full Screen Cinematic Video Section */}
       <section
         aria-label="Hero Video & Model Selector"
-        className="relative flex h-screen min-h-[580px] w-full shrink-0 items-center justify-center overflow-hidden bg-black"
+        className="relative flex h-[100dvh] min-h-[520px] sm:min-h-[580px] w-full shrink-0 items-center justify-center overflow-hidden bg-black"
       >
         <video
           autoPlay
           loop
           muted
           playsInline
+          poster="/hero-poster.jpg"
           disablePictureInPicture
           disableRemotePlayback
-          className="h-full w-full object-cover object-center"
+          className="h-full w-full object-cover object-[center_top] sm:object-center"
         >
           <source src="/Figure%2003%20Trailer.mp4" type="video/mp4" />
           <source src="/figure-03-trailer.mp4" type="video/mp4" />
@@ -145,7 +146,7 @@ export default function DashboardPage() {
         </video>
 
         {/* Model Selector Pills: pure white background wrapping all models completely, no cut-off */}
-        <div className="absolute left-1/2 top-[84%] -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-auto max-w-[96vw] sm:max-w-none overflow-x-auto sm:overflow-visible [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-1">
+        <div className="absolute left-1/2 bottom-8 sm:bottom-12 -translate-x-1/2 z-20 pointer-events-auto max-w-[96vw] sm:max-w-none overflow-x-auto sm:overflow-visible [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-1">
           <div className="flex items-center min-w-max w-max rounded-full bg-white p-1 sm:p-2 border border-[#e4e7ec] shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-md transition-all hover:scale-[1.01] shrink-0">
             {models.map((m) => {
               const Icon = m.icon;
@@ -177,9 +178,9 @@ export default function DashboardPage() {
         <a
           href="#documents-section"
           aria-label="Scroll ke fitur dokumen"
-          className="group absolute bottom-4 left-1/2 z-20 -translate-x-1/2 p-2 transition-transform hover:scale-125 focus:outline-none"
+          className="group absolute bottom-1.5 sm:bottom-3 left-1/2 z-20 -translate-x-1/2 p-1.5 sm:p-2 transition-transform hover:scale-125 focus:outline-none"
         >
-          <ChevronDown className="h-6 w-6 animate-bounce text-[#f5a623] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]" />
+          <ChevronDown className="h-5 w-5 sm:h-6 sm:w-6 animate-bounce text-[#f5a623] drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]" />
         </a>
       </section>
 
