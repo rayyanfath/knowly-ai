@@ -18,8 +18,85 @@ export interface VoiceMessage {
   timestamp: number;
 }
 
+export interface VoiceErrorDetails {
+  message: string;
+  code?: string;
+  raw?: string;
+}
+
 const DEFAULT_SESSION_DURATION = 300; // 5 minutes in seconds
 const DEFAULT_MAX_SESSIONS_PER_DAY = 3;
+
+/**
+ * Robust error message extractor to prevent "[object Object]" from ever rendering.
+ */
+export function getErrorMessage(err: unknown): string {
+  if (!err) return "Terjadi kendala koneksi";
+  if (typeof err === "string") {
+    if (err !== "[object Object]" && err.trim().length > 0) return err;
+    return "Terjadi kendala koneksi";
+  }
+  if (typeof err === "object") {
+    const obj = err as Record<string, unknown>;
+    if (
+      typeof obj.message === "string" &&
+      obj.message !== "[object Object]" &&
+      obj.message.trim().length > 0
+    ) {
+      return obj.message;
+    }
+    if (obj.error && typeof obj.error === "object") {
+      const sub = obj.error as Record<string, unknown>;
+      if (
+        typeof sub.message === "string" &&
+        sub.message !== "[object Object]" &&
+        sub.message.trim().length > 0
+      ) {
+        return sub.message;
+      }
+    }
+    if (
+      typeof obj.detail === "string" &&
+      obj.detail !== "[object Object]" &&
+      obj.detail.trim().length > 0
+    ) {
+      return obj.detail;
+    }
+    const str = String(err);
+    if (str !== "[object Object]" && str.trim().length > 0) return str;
+  }
+  return "Terjadi kendala koneksi";
+}
+
+/**
+ * Structured error details for technical troubleshooting.
+ */
+export function getErrorDetails(err: unknown): VoiceErrorDetails {
+  const msg = getErrorMessage(err);
+  let code: string | undefined;
+  let raw: string | undefined;
+
+  if (typeof err === "object" && err !== null) {
+    const obj = err as Record<string, unknown>;
+    if (typeof obj.code === "string") code = obj.code;
+    else if (obj.error && typeof (obj.error as any).code === "string") {
+      code = (obj.error as any).code;
+    }
+    try {
+      raw = JSON.stringify(err, null, 2);
+    } catch {
+      raw = String(err);
+    }
+  } else {
+    raw = String(err);
+  }
+
+  return {
+    message: msg,
+    code,
+    raw,
+  };
+}
 
 /**
  * Resample Float32 audio samples to 16,000 Hz Int16 PCM mono.
@@ -81,6 +158,7 @@ export function useRealtimeVoice() {
   const [liveUserText, setLiveUserText] = useState<string>("");
   const [liveAiText, setLiveAiText] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorDetails, setErrorDetails] = useState<VoiceErrorDetails | null>(null);
 
   // Quota & Countdown limits
   const [timeRemaining, setTimeRemaining] = useState<number>(DEFAULT_SESSION_DURATION);
@@ -321,6 +399,7 @@ export function useRealtimeVoice() {
       try {
         cleanup();
         setErrorMessage(null);
+        setErrorDetails(null);
         setStatus("connecting");
         setTimeRemaining(DEFAULT_SESSION_DURATION);
 
@@ -337,9 +416,14 @@ export function useRealtimeVoice() {
         } catch (micErr: unknown) {
           console.error("Microphone access error:", micErr);
           setStatus("error");
-          setErrorMessage(
-            "Izin mikrofon diperlukan untuk menggunakan Knowly Voice Assistant. Silakan aktifkan izin mikrofon di browser Anda."
-          );
+          const friendlyMsg =
+            "Izin mikrofon diperlukan untuk menggunakan Knowly Voice Assistant. Silakan aktifkan izin mikrofon di browser Anda.";
+          setErrorMessage(friendlyMsg);
+          setErrorDetails({
+            message: friendlyMsg,
+            code: "MIC_PERMISSION_DENIED",
+            raw: String(micErr),
+          });
           return;
         }
         localStreamRef.current = stream;
@@ -361,18 +445,17 @@ export function useRealtimeVoice() {
 
         if (!sessionRes.ok) {
           const errJson = await sessionRes.json().catch(() => null);
-          let rawError = errJson?.error || errJson?.detail;
-          if (typeof rawError === "object" && rawError !== null) {
-            rawError = (rawError as any).message || JSON.stringify(rawError);
-          }
-          const finalMsg = typeof rawError === "string" ? rawError : "Gagal membuat sesi suara.";
+          const friendlyMsg = getErrorMessage(errJson);
+          const details = getErrorDetails(errJson || { status: sessionRes.status });
 
           if (sessionRes.status === 429) {
             setIsQuotaExceeded(true);
             setRemainingSessionsToday(0);
           }
 
-          throw new Error(finalMsg);
+          setErrorMessage(friendlyMsg);
+          setErrorDetails(details);
+          throw new Error(friendlyMsg);
         }
 
         const sessionData = await sessionRes.json();
@@ -531,9 +614,13 @@ export function useRealtimeVoice() {
         ws.onclose = (e) => {
           if (status !== "idle" && status !== "error") {
             if (e.code !== 1000) {
-              setErrorMessage(
-                e.reason || "Koneksi Gemini Live ditutup. Silakan mulai ulang percakapan."
-              );
+              const friendly = e.reason || "Koneksi Gemini Live ditutup. Silakan mulai ulang percakapan.";
+              setErrorMessage(friendly);
+              setErrorDetails({
+                message: friendly,
+                code: `WS_CLOSE_${e.code}`,
+                raw: `WebSocket closed with code ${e.code}, reason: ${e.reason || "none"}`,
+              });
               setStatus("error");
             } else {
               setStatus("idle");
@@ -544,21 +631,10 @@ export function useRealtimeVoice() {
       } catch (err: unknown) {
         cleanup();
         setStatus("error");
-        let msg = "Gagal menghubungkan ke Gemini Voice Assistant.";
-        if (err instanceof Error) {
-          msg = err.message;
-        } else if (typeof err === "string") {
-          msg = err;
-        } else if (err && typeof err === "object") {
-          msg =
-            (err as any).message ||
-            (err as any).error ||
-            JSON.stringify(err);
-        }
-        if (msg === "[object Object]" || !msg || !msg.trim()) {
-          msg = "GEMINI_API_KEY belum dikonfigurasi di server. Silakan masukkan Gemini API Key Anda untuk memulai.";
-        }
-        setErrorMessage(msg);
+        const friendlyMsg = getErrorMessage(err);
+        const details = getErrorDetails(err);
+        setErrorMessage(friendlyMsg);
+        setErrorDetails(details);
         console.error("Gemini Voice Assistant Connection Error:", err);
       }
     },
@@ -602,6 +678,7 @@ export function useRealtimeVoice() {
     liveUserText,
     liveAiText,
     errorMessage,
+    errorDetails,
     timeRemaining,
     remainingSessionsToday,
     maxSessionsPerDay,
@@ -609,6 +686,9 @@ export function useRealtimeVoice() {
     startConversation,
     endConversation,
     toggleMute,
-    clearError: () => setErrorMessage(null),
+    clearError: () => {
+      setErrorMessage(null);
+      setErrorDetails(null);
+    },
   };
 }

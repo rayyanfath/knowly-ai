@@ -64,6 +64,9 @@ export function VoiceOrb({ status, micVolume, aiVolume, size = 260 }: VoiceOrbPr
       } else if (status === "connecting") {
         outerGrad.addColorStop(0, "rgba(100, 116, 139, 0.35)");
         outerGrad.addColorStop(1, "rgba(100, 116, 139, 0)");
+      } else if (status === "error") {
+        outerGrad.addColorStop(0, "rgba(180, 35, 24, 0.15)");
+        outerGrad.addColorStop(1, "rgba(180, 35, 24, 0)");
       } else {
         // Idle
         const breathe = Math.sin(t * 1.5) * 0.08;
