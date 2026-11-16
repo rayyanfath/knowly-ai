@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  Key,
   Mic,
   MicOff,
   PhoneCall,
@@ -38,6 +39,27 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
   } = useRealtimeVoice();
 
   const [showTranscript, setShowTranscript] = useState<boolean>(true);
+  const [customKeyInput, setCustomKeyInput] = useState<string>("");
+  const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
+
+  // Sync saved key from localStorage
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("knowly_openai_api_key") || "";
+      setCustomKeyInput(saved);
+      if (!saved && errorMessage && (errorMessage.toLowerCase().includes("api key") || errorMessage.toLowerCase().includes("openai"))) {
+        setShowKeyInput(true);
+      }
+    }
+  }, [errorMessage]);
+
+  const handleSaveAndRetryKey = () => {
+    if (typeof window !== "undefined" && customKeyInput.trim()) {
+      localStorage.setItem("knowly_openai_api_key", customKeyInput.trim());
+    }
+    clearError();
+    startConversation(customKeyInput.trim());
+  };
 
   // Auto-start session on first open if in idle state
   useEffect(() => {
@@ -146,14 +168,27 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Tutup Voice Assistant"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-600 transition"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowKeyInput(!showKeyInput)}
+              title="Atur OpenAI API Key"
+              aria-label="Atur OpenAI API Key"
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition ${
+                showKeyInput ? "bg-amber-100 text-amber-900" : "bg-zinc-100 hover:bg-zinc-200 text-zinc-600"
+              }`}
+            >
+              <Key className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label="Tutup Voice Assistant"
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-600 transition"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </header>
 
         {/* Center Canvas / Voice Orb Area */}
@@ -182,13 +217,82 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
               : "Tekan tombol di bawah untuk memulai obrolan."}
           </p>
 
+          {/* API Key Drawer / Configuration Card */}
+          {showKeyInput && (
+            <div className="absolute inset-x-4 top-3 z-30 rounded-2xl bg-white border border-zinc-200 p-3.5 shadow-xl text-xs text-zinc-900 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-bold flex items-center gap-1.5 text-zinc-950">
+                  <Key className="h-3.5 w-3.5 text-amber-500" />
+                  OpenAI API Key
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowKeyInput(false)}
+                  className="text-zinc-400 hover:text-zinc-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <p className="text-[11px] text-zinc-500 mb-2 leading-relaxed">
+                Fitur suara real-time ditenagai oleh OpenAI Realtime API. Jika server belum menyetel kunci, Anda dapat menggunakan API Key Anda sendiri (disimpan lokal).
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  placeholder="sk-proj-..."
+                  value={customKeyInput}
+                  onChange={(e) => setCustomKeyInput(e.target.value)}
+                  className="flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSaveAndRetryKey();
+                    setShowKeyInput(false);
+                  }}
+                  disabled={!customKeyInput.trim()}
+                  className="rounded-xl bg-zinc-950 px-3 py-1.5 text-xs font-bold text-white hover:bg-zinc-800 disabled:opacity-40 transition shadow-xs"
+                >
+                  Simpan
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Error Banner if any */}
           {errorMessage && (
-            <div className="absolute inset-x-4 top-4 z-20 rounded-2xl bg-red-50 border border-red-200 p-3.5 shadow-sm text-xs text-red-900 flex items-start gap-2.5">
+            <div className="absolute inset-x-4 top-3 z-20 rounded-2xl bg-red-50 border border-red-200 p-3.5 shadow-md text-xs text-red-900 flex items-start gap-2.5 animate-in fade-in duration-200">
               <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
               <div className="flex-1 leading-relaxed">
                 <p className="font-semibold">{errorMessage}</p>
-                <div className="mt-2 flex gap-2">
+
+                {/* Quick input if error mentions API Key */}
+                {(errorMessage.toLowerCase().includes("api key") || errorMessage.toLowerCase().includes("openai")) && (
+                  <div className="mt-2.5 pt-2 border-t border-red-200/60 flex flex-col gap-1.5">
+                    <label className="text-[11px] font-medium text-red-950">
+                      Masukkan OpenAI API Key Anda:
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="password"
+                        placeholder="sk-proj-..."
+                        value={customKeyInput}
+                        onChange={(e) => setCustomKeyInput(e.target.value)}
+                        className="flex-1 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-red-500 font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveAndRetryKey}
+                        disabled={!customKeyInput.trim()}
+                        className="rounded-lg bg-zinc-950 px-3 py-1 text-[11px] font-bold text-white hover:bg-zinc-800 disabled:opacity-50 transition"
+                      >
+                        Hubungkan
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-2.5 flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -280,7 +384,7 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
             /* Start Conversation Button */
             <button
               type="button"
-              onClick={startConversation}
+              onClick={() => startConversation()}
               className="flex items-center gap-2 rounded-full bg-zinc-950 hover:bg-zinc-800 text-white px-6 py-3 text-sm font-bold shadow-md transition-all active:scale-95"
             >
               <PhoneCall className="h-4 w-4 text-emerald-400" />

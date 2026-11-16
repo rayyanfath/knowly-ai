@@ -230,7 +230,7 @@ export function useRealtimeVoice() {
   }, []);
 
   // Start Realtime WebRTC Conversation
-  const startConversation = useCallback(async () => {
+  const startConversation = useCallback(async (customApiKey?: string) => {
     cleanup();
     setErrorMessage(null);
     setStatus("connecting");
@@ -264,32 +264,43 @@ export function useRealtimeVoice() {
       }
 
       // 3. Request Ephemeral Client Secret from Backend
-      // First try Next.js API route (/api/v1/voice/session), fallback to FastAPI backend if needed
+      const userKey =
+        customApiKey?.trim() ||
+        (typeof window !== "undefined" ? localStorage.getItem("knowly_openai_api_key") || "" : "");
+
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (userKey) {
+        headers["x-openai-api-key"] = userKey;
+      }
+
       let sessionRes = await fetch("/api/v1/voice/session", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
+        body: JSON.stringify(userKey ? { apiKey: userKey } : {}),
       });
 
       if (!sessionRes.ok) {
-        // Fallback to FastAPI backend URL if configured
-        const backendApiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+        let errorMsg = `Gagal memulai sesi suara (${sessionRes.status}).`;
         try {
-          sessionRes = await fetch(`${backendApiUrl}/voice/session`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-          });
+          const errJson = await sessionRes.json();
+          if (typeof errJson.error === "string") {
+            errorMsg = errJson.error;
+          } else if (errJson.error && typeof errJson.error.message === "string") {
+            errorMsg = errJson.error.message;
+          } else if (typeof errJson.detail === "string") {
+            errorMsg = errJson.detail;
+          } else if (errJson.detail && typeof errJson.detail.message === "string") {
+            errorMsg = errJson.detail.message;
+          } else if (Array.isArray(errJson.detail)) {
+            errorMsg = errJson.detail.map((d: any) => d.msg || JSON.stringify(d)).join(", ");
+          } else if (typeof errJson.message === "string") {
+            errorMsg = errJson.message;
+          }
         } catch {
-          // Keep original response
+          const errText = await sessionRes.text().catch(() => "");
+          if (errText) errorMsg = errText;
         }
-      }
-
-      if (!sessionRes.ok) {
-        const errJson = await sessionRes.json().catch(() => ({}));
-        const msg =
-          errJson.error ||
-          errJson.detail ||
-          `Gagal memulai sesi suara (${sessionRes.status}). Pastikan OPENAI_API_KEY telah dikonfigurasi.`;
-        throw new Error(msg);
+        throw new Error(errorMsg);
       }
 
       const sessionData = await sessionRes.json();
@@ -405,7 +416,17 @@ export function useRealtimeVoice() {
     } catch (err: unknown) {
       cleanup();
       setStatus("error");
-      const msg = err instanceof Error ? err.message : "Gagal menghubungkan ke Voice Assistant.";
+      let msg = "Gagal menghubungkan ke Voice Assistant.";
+      if (err instanceof Error) {
+        msg = err.message;
+      } else if (typeof err === "string") {
+        msg = err;
+      } else if (err && typeof err === "object") {
+        msg = (err as Record<string, unknown>).message as string || (err as Record<string, unknown>).error as string || JSON.stringify(err);
+      }
+      if (msg === "[object Object]" || !msg || !msg.trim()) {
+        msg = "OPENAI_API_KEY belum dikonfigurasi di server. Silakan masukkan OpenAI API Key Anda untuk memulai.";
+      }
       setErrorMessage(msg);
       console.error("Voice Assistant Connection Error:", err);
     }

@@ -15,6 +15,7 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 
 
 class VoiceSessionRequest(BaseModel):
+    api_key: str | None = None
     model: str | None = None
     voice: str | None = None
 
@@ -33,7 +34,10 @@ async def create_voice_session(
     c: Container = Depends(get_container),
 ) -> VoiceSessionResponse:
     """Create an ephemeral client secret for OpenAI Realtime Voice WebRTC."""
-    api_key = c.settings.openai_api_key
+    api_key = (
+        (body.api_key.strip() if body and body.api_key else None)
+        or c.settings.openai_api_key
+    )
     if not api_key and c.settings.llm_api_key and c.settings.llm_api_key.startswith("sk-"):
         api_key = c.settings.llm_api_key
 
@@ -42,8 +46,8 @@ async def create_voice_session(
         raise HTTPException(
             status_code=400,
             detail=(
-                "OPENAI_API_KEY belum dikonfigurasi di server. Silakan tambahkan "
-                "OPENAI_API_KEY pada environment variable atau file .env untuk mengaktifkan Knowly Voice Assistant."
+                "OPENAI_API_KEY belum dikonfigurasi di server. Silakan masukkan "
+                "OpenAI API Key Anda untuk mengaktifkan Knowly Voice Assistant."
             ),
         )
 

@@ -8,24 +8,16 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   try {
-    const apiKey = process.env.OPENAI_API_KEY?.trim();
-
-    if (!apiKey) {
-      return NextResponse.json(
-        {
-          error:
-            "OPENAI_API_KEY belum dikonfigurasi di server. Silakan tambahkan OPENAI_API_KEY pada environment variable atau file .env untuk mengaktifkan Knowly AI Voice Assistant.",
-          code: "OPENAI_KEY_MISSING",
-        },
-        { status: 400 }
-      );
-    }
-
-    // Optional client customization passed in body
+    const userHeaderKey = req.headers.get("x-openai-api-key")?.trim();
+    let bodyKey: string | undefined;
     let clientModel = "gpt-4o-realtime-preview-2024-12-17";
     let clientVoice = "alloy";
+
     try {
       const body = await req.json();
+      if (body?.apiKey && typeof body.apiKey === "string") {
+        bodyKey = body.apiKey.trim();
+      }
       if (body?.model && typeof body.model === "string") {
         clientModel = body.model;
       }
@@ -34,6 +26,19 @@ export async function POST(req: Request) {
       }
     } catch {
       // Body is optional
+    }
+
+    const apiKey = (process.env.OPENAI_API_KEY?.trim() || userHeaderKey || bodyKey)?.trim();
+
+    if (!apiKey) {
+      return NextResponse.json(
+        {
+          error:
+            "OPENAI_API_KEY belum dikonfigurasi di server. Silakan masukkan OpenAI API Key Anda untuk mengaktifkan Knowly Voice Assistant.",
+          code: "OPENAI_KEY_MISSING",
+        },
+        { status: 400 }
+      );
     }
 
     const model = process.env.OPENAI_REALTIME_MODEL || clientModel;
@@ -46,7 +51,7 @@ export async function POST(req: Request) {
       "Jika pengguna menanyakan topik umum atau dokumen, bantu dengan seksama dan logis. " +
       "Jangan pernah mengarang fakta atau berhalusinasi jika informasi tidak diketahui; katakan secara jujur dan tawarkan alternatif bantuan.";
 
-    const openAiRes = await fetch("https://api.openai.com/v1/realtime/sessions", {
+    let openAiRes = await fetch("https://api.openai.com/v1/realtime/sessions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -70,23 +75,67 @@ export async function POST(req: Request) {
       signal: AbortSignal.timeout(15000),
     });
 
+    // If /sessions is 404, fallback to /client_secrets
+    if (openAiRes.status === 404) {
+      openAiRes = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          session: {
+            type: "realtime",
+            model,
+            voice,
+            instructions,
+          },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+    }
+
     if (!openAiRes.ok) {
-      const errText = await openAiRes.text().catch(() => "Unknown error");
+      const errText = await openAiRes.text().catch(() => "");
+      let parsedMsg = "";
+      try {
+        const errJson = JSON.parse(errText);
+        parsedMsg = errJson?.error?.message || errJson?.message || "";
+      } catch {
+        parsedMsg = errText;
+      }
       console.error("OpenAI Realtime session error:", openAiRes.status, errText);
       return NextResponse.json(
         {
-          error: `Gagal membuat sesi OpenAI Realtime (Status ${openAiRes.status}). Periksa kuota atau izin API Key Anda.`,
+          error:
+            parsedMsg ||
+            `Gagal membuat sesi OpenAI Realtime (Status ${openAiRes.status}). Periksa kuota atau izin API Key Anda.`,
           code: "OPENAI_UPSTREAM_ERROR",
+          details: parsedMsg,
         },
         { status: openAiRes.status >= 500 ? 502 : 400 }
       );
     }
 
     const data = await openAiRes.json();
+    const clientSecretValue =
+      data.client_secret?.value ||
+      (typeof data.client_secret === "string" ? data.client_secret : null) ||
+      data.value;
+
+    if (!clientSecretValue) {
+      return NextResponse.json(
+        {
+          error: "OpenAI tidak mengembalikan token client secret yang valid.",
+          code: "INVALID_SECRET_RESPONSE",
+        },
+        { status: 502 }
+      );
+    }
 
     // Return the ephemeral client secret and session config to client
     return NextResponse.json({
-      client_secret: data.client_secret?.value,
+      client_secret: clientSecretValue,
       expires_at: data.client_secret?.expires_at,
       session_id: data.id,
       model: data.model || model,
