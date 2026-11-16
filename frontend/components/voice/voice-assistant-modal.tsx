@@ -6,13 +6,11 @@ import {
   ChevronDown,
   ChevronUp,
   Circle,
-  Key,
   Loader2,
   Mic,
   MicOff,
   PhoneOff,
   RotateCcw,
-  Sparkles,
   Volume2,
   VolumeX,
   WifiOff,
@@ -52,8 +50,6 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
   const [showTranscript, setShowTranscript] = useState<boolean>(true);
   const [showTechDetails, setShowTechDetails] = useState<boolean>(false);
   const [isSpeakerMuted, setIsSpeakerMuted] = useState<boolean>(false);
-  const [customKeyInput, setCustomKeyInput] = useState<string>("");
-  const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -71,33 +67,6 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
     }
     return "idle";
   }, [status, errorMessage]);
-
-  // Sync saved key from localStorage
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const saved =
-        localStorage.getItem("knowly_gemini_api_key") ||
-        localStorage.getItem("knowly_openai_api_key") ||
-        "";
-      setCustomKeyInput(saved);
-      if (
-        !saved &&
-        errorMessage &&
-        (errorMessage.toLowerCase().includes("api key") ||
-          errorMessage.toLowerCase().includes("gemini"))
-      ) {
-        setShowKeyInput(true);
-      }
-    }
-  }, [errorMessage]);
-
-  const handleSaveAndRetryKey = () => {
-    if (typeof window !== "undefined" && customKeyInput.trim()) {
-      localStorage.setItem("knowly_gemini_api_key", customKeyInput.trim());
-    }
-    clearError();
-    startConversation(customKeyInput.trim());
-  };
 
   const handleClose = useCallback(() => {
     endConversation();
@@ -170,67 +139,46 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
 
       {/* Main Widget Container */}
       <div className="relative flex flex-col h-[100dvh] sm:h-[780px] sm:max-h-[92vh] w-full sm:max-w-[420px] bg-gradient-to-b from-[#F6F4EF] to-[#EEEADF] sm:rounded-[28px] shadow-2xl overflow-hidden border border-[#E6E2D8]">
-        {/* HEADER (44px Logo, Title, Subtitle, Status Pill, 44px Close Button) */}
+        {/* HEADER */}
         <header className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-[#E6E2D8]/70 bg-white/70 backdrop-blur-xs z-10 shrink-0">
-          <div className="flex items-center gap-3">
-            {/* Logo Box 44px, radius 14, #17181C, Yellow Sparkle #F5C451 */}
-            <div className="flex h-11 w-11 items-center justify-center rounded-[14px] bg-[#17181C] text-white shadow-2xs shrink-0">
-              <Sparkles className="h-5 w-5 text-[#F5C451] fill-[#F5C451]" />
-            </div>
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-base text-[#17181C] tracking-tight leading-tight">
+                Knowly Voice AI
+              </span>
 
-            <div className="flex flex-col">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-base text-[#17181C] tracking-tight leading-tight">
-                  Knowly Voice AI
+              {/* State-Specific Status Pill */}
+              {activeState === "idle" && (
+                <span className="rounded-full bg-[#E6E2D8]/80 text-[#5C5F66] border border-[#D5D0C5] text-[10px] font-semibold px-2 py-0.5">
+                  Realtime
                 </span>
-
-                {/* State-Specific Status Pill */}
-                {activeState === "idle" && (
-                  <span className="rounded-full bg-[#E6E2D8]/80 text-[#5C5F66] border border-[#D5D0C5] text-[10px] font-semibold px-2 py-0.5">
-                    Realtime
-                  </span>
-                )}
-                {activeState === "connecting" && (
-                  <span className="rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-semibold px-2 py-0.5 flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-ping motion-reduce:animate-none" />
-                    Menghubungkan
-                  </span>
-                )}
-                {activeState === "live" && (
-                  <span className="rounded-full bg-[#DDF2EE] text-[#0F766E] border border-[#5EEAD4]/60 text-[10px] font-semibold px-2 py-0.5 flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#0F766E] animate-pulse motion-reduce:animate-none" />
-                    Terhubung
-                  </span>
-                )}
-                {activeState === "error" && (
-                  <span className="rounded-full bg-[#FDECEA] text-[#B42318] border border-[#F3C3BE] text-[10px] font-semibold px-2 py-0.5 flex items-center gap-1.5">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#B42318]" />
-                    Terputus
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-[#5C5F66] leading-none mt-1">
-                Obrolan suara dua arah
-              </p>
+              )}
+              {activeState === "connecting" && (
+                <span className="rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-semibold px-2 py-0.5 flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-ping motion-reduce:animate-none" />
+                  Menghubungkan
+                </span>
+              )}
+              {activeState === "live" && (
+                <span className="rounded-full bg-[#DDF2EE] text-[#0F766E] border border-[#5EEAD4]/60 text-[10px] font-semibold px-2 py-0.5 flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#0F766E] animate-pulse motion-reduce:animate-none" />
+                  Terhubung
+                </span>
+              )}
+              {activeState === "error" && (
+                <span className="rounded-full bg-[#FDECEA] text-[#B42318] border border-[#F3C3BE] text-[10px] font-semibold px-2 py-0.5 flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#B42318]" />
+                  Terputus
+                </span>
+              )}
             </div>
+            <p className="text-xs text-[#5C5F66] leading-none mt-1">
+              Obrolan suara dua arah
+            </p>
           </div>
 
           {/* Right Header Actions */}
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setShowKeyInput(!showKeyInput)}
-              title="Atur Gemini API Key"
-              aria-label="Atur Gemini API Key"
-              className={`flex h-11 w-11 items-center justify-center rounded-full transition ${
-                showKeyInput
-                  ? "bg-amber-100 text-amber-900"
-                  : "bg-white/80 hover:bg-white text-[#5C5F66] border border-[#E6E2D8]"
-              }`}
-            >
-              <Key className="h-4 w-4" />
-            </button>
-
             {/* Close Button: 44px round */}
             <button
               type="button"
@@ -242,49 +190,6 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
             </button>
           </div>
         </header>
-
-        {/* API Key Drawer (Optional Local Override) */}
-        {showKeyInput && (
-          <div className="absolute inset-x-4 top-20 z-40 rounded-2xl bg-white border border-[#E6E2D8] p-4 shadow-xl text-xs text-[#17181C] animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between mb-2">
-              <span className="font-bold flex items-center gap-1.5 text-[#17181C]">
-                <Key className="h-4 w-4 text-amber-500" />
-                Gemini API Key Kustom
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowKeyInput(false)}
-                aria-label="Tutup pengaturan kunci"
-                className="text-[#5C5F66] hover:text-[#17181C]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="text-[11px] text-[#5C5F66] mb-2.5 leading-relaxed">
-              Kunci server sudah terpasang. Anda dapat menyetel Gemini API Key pribadi jika ingin kuota tak terbatas.
-            </p>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                placeholder="AQ.Ab8... / AIzaSy..."
-                value={customKeyInput}
-                onChange={(e) => setCustomKeyInput(e.target.value)}
-                className="flex-1 rounded-xl border border-[#E6E2D8] bg-[#F6F4EF] px-3 py-2 text-xs text-[#17181C] placeholder:text-[#5C5F66]/60 focus:outline-none focus:ring-2 focus:ring-[#17181C] font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  handleSaveAndRetryKey();
-                  setShowKeyInput(false);
-                }}
-                disabled={!customKeyInput.trim()}
-                className="rounded-xl bg-[#17181C] px-3.5 py-2 text-xs font-bold text-white hover:bg-black disabled:opacity-40 transition shadow-xs"
-              >
-                Simpan
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* MAIN BODY: 4 DISTINCT STATES */}
         <div className="flex-1 flex flex-col items-center justify-between p-4 overflow-y-auto overscroll-contain">
@@ -360,7 +265,7 @@ export function VoiceAssistantModal({ isOpen, onClose }: VoiceAssistantModalProp
                 <button
                   type="button"
                   onClick={() => startConversation()}
-                  disabled={isQuotaExceeded && !customKeyInput.trim()}
+                  disabled={isQuotaExceeded}
                   className="w-full h-14 rounded-[28px] bg-[#17181C] hover:bg-black disabled:opacity-50 text-white font-bold text-base flex items-center justify-center gap-2.5 shadow-md active:scale-98 transition"
                 >
                   <Mic className="h-5 w-5 text-emerald-400" />
