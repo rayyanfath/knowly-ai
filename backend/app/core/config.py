@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     openai_realtime_model: str = "gpt-4o-mini-realtime-preview"
     openai_realtime_voice: str = "alloy"
 
+    # Gemini Live Voice
+    gemini_api_key: str | None = None
+    gemini_live_model: str = "models/gemini-2.0-flash-exp"
+    gemini_live_voice: str = "Aoede"
+    voice_max_duration_seconds: int = 300
+    voice_max_sessions_per_day: int = 3
+
     # Bots (Telegram & WhatsApp)
     telegram_bot_token: str | None = None
     whatsapp_token: str | None = None

@@ -2,16 +2,57 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
+// In-memory daily quota store: ip -> { date: "YYYY-MM-DD", count: number }
+const dailySessions = new Map<string, { date: string; count: number }>();
+const MAX_SESSIONS_PER_DAY = 3;
+const MAX_SESSION_DURATION_SECONDS = 300; // 5 minutes
+
+function getClientIdentifier(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip") || "unknown-client";
+}
+
 /**
- * Endpoint to create an ephemeral client secret for OpenAI Realtime API.
- * Keeps OPENAI_API_KEY strictly secure on the server side.
+ * Endpoint to create an ephemeral client token for Google Gemini Live API.
+ * Keeps GEMINI_API_KEY strictly secure on the server side.
+ * Enforces 5 minutes session limit and 3 sessions per day per client.
  */
 export async function POST(req: Request) {
   try {
-    const userHeaderKey = req.headers.get("x-openai-api-key")?.trim();
+    const clientId = getClientIdentifier(req);
+    const today = new Date().toISOString().split("T")[0]!;
+
+    // 1. Enforce Daily Limit (3 sessions per day)
+    const clientUsage = dailySessions.get(clientId);
+    let todayCount = 0;
+    if (clientUsage && clientUsage.date === today) {
+      todayCount = clientUsage.count;
+    } else {
+      dailySessions.set(clientId, { date: today, count: 0 });
+    }
+
+    if (todayCount >= MAX_SESSIONS_PER_DAY) {
+      return NextResponse.json(
+        {
+          error:
+            "Batas harian tercapai. Anda hanya dapat menggunakan maksimal 3 sesi suara Gemini Live per hari. Silakan coba kembali besok.",
+          code: "DAILY_LIMIT_EXCEEDED",
+          remaining_sessions_today: 0,
+          max_sessions_per_day: MAX_SESSIONS_PER_DAY,
+        },
+        { status: 429 }
+      );
+    }
+
+    // 2. Resolve Gemini API Key securely on server
+    const userHeaderKey = req.headers.get("x-gemini-api-key")?.trim() || req.headers.get("x-openai-api-key")?.trim();
     let bodyKey: string | undefined;
-    let clientModel = "gpt-4o-mini-realtime-preview";
-    let clientVoice = "alloy";
+    let clientModel = "models/gemini-2.0-flash-exp";
+    let clientVoice = "Aoede";
 
     try {
       const body = await req.json();
@@ -28,179 +69,103 @@ export async function POST(req: Request) {
       // Body is optional
     }
 
-    const apiKey = (process.env.OPENAI_API_KEY?.trim() || userHeaderKey || bodyKey)?.trim();
+    const apiKey = (
+      process.env.GEMINI_API_KEY?.trim() ||
+      process.env.LLM_FALLBACK_API_KEY?.trim() ||
+      process.env.GOOGLE_API_KEY?.trim() ||
+      userHeaderKey ||
+      bodyKey
+    )?.trim();
 
     if (!apiKey) {
       return NextResponse.json(
         {
           error:
-            "OPENAI_API_KEY belum dikonfigurasi di server. Silakan masukkan OpenAI API Key Anda untuk mengaktifkan Knowly Voice Assistant.",
-          code: "OPENAI_KEY_MISSING",
+            "GEMINI_API_KEY belum dikonfigurasi di server. Silakan masukkan Gemini API Key Anda untuk mengaktifkan Knowly Voice Assistant.",
+          code: "GEMINI_KEY_MISSING",
         },
         { status: 400 }
       );
     }
 
-    const preferredModel = process.env.OPENAI_REALTIME_MODEL || clientModel;
-    const voice = process.env.OPENAI_REALTIME_VOICE || clientVoice;
+    const model = process.env.GEMINI_LIVE_MODEL || clientModel;
+    const voice = clientVoice;
 
-    // List of model candidates in priority order (mini first as it is universally available & cheaper)
-    const modelCandidates = Array.from(
-      new Set([
-        preferredModel,
-        "gpt-4o-mini-realtime-preview",
-        "gpt-4o-realtime-preview",
-        "gpt-4o-realtime-preview-2024-12-17",
-        "gpt-4o-realtime-preview-2024-10-01",
-      ])
-    );
+    // 3. Request Ephemeral Auth Token from Google Generative Language API
+    const now = new Date();
+    const expireTime = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+    const newSessionExpireTime = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
 
-    const instructions =
-      "Anda adalah Knowly AI Voice Assistant, asisten riset dan kecerdasan dokumen cerdas yang ramah, responsif, dan alami, dikembangkan oleh Rayyan Fathan Addani. " +
-      "Berkomunikasilah dalam bahasa Indonesia yang santun, alami, dan tidak terlalu formal. " +
-      "Berikan jawaban yang ringkas, jelas, padat, dan langsung ke inti karena ini adalah percakapan suara real-time. " +
-      "Jika pengguna menanyakan topik umum atau dokumen, bantu dengan seksama dan logis. " +
-      "Jangan pernah mengarang fakta atau berhalusinasi jika informasi tidak diketahui; katakan secara jujur dan tawarkan alternatif bantuan.";
+    const tokenRes = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        uses: 1,
+        expireTime,
+        newSessionExpireTime,
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
 
-    let openAiRes: Response | null = null;
-    let selectedModel = preferredModel;
-    let lastErrorMsg = "";
-
-    // Iterate through model candidates until one succeeds or all fail
-    for (const model of modelCandidates) {
-      selectedModel = model;
+    if (!tokenRes.ok) {
+      const errText = await tokenRes.text().catch(() => "");
+      let parsedMsg = "";
       try {
-        let res = await fetch("https://api.openai.com/v1/realtime/sessions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            model,
-            voice,
-            modalities: ["audio", "text"],
-            instructions,
-            input_audio_transcription: {
-              model: "whisper-1",
-            },
-            turn_detection: {
-              type: "server_vad",
-              threshold: 0.5,
-              prefix_padding_ms: 300,
-              silence_duration_ms: 500,
-            },
-          }),
-          signal: AbortSignal.timeout(12000),
-        });
-
-        // Fallback to /client_secrets if 404
-        if (res.status === 404) {
-          res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              session: {
-                type: "realtime",
-                model,
-                voice,
-                instructions,
-              },
-            }),
-            signal: AbortSignal.timeout(12000),
-          });
-        }
-
-        if (res.ok) {
-          openAiRes = res;
-          break;
-        }
-
-        // If not ok, inspect error to see if it's model access issue
-        const errText = await res.text().catch(() => "");
-        let parsed = "";
-        try {
-          const j = JSON.parse(errText);
-          parsed = j?.error?.message || j?.message || "";
-        } catch {
-          parsed = errText;
-        }
-        lastErrorMsg = parsed;
-
-        // If not a model access error (e.g. invalid key or billing quota), don't try remaining models
-        const isModelAccessError =
-          parsed.toLowerCase().includes("does not exist") ||
-          parsed.toLowerCase().includes("not have access to it") ||
-          parsed.toLowerCase().includes("model_not_found");
-
-        if (!isModelAccessError) {
-          openAiRes = res;
-          break;
-        }
-      } catch (e) {
-        lastErrorMsg = e instanceof Error ? e.message : "Network error";
+        const j = JSON.parse(errText);
+        parsedMsg = j?.error?.message || j?.message || "";
+      } catch {
+        parsedMsg = errText;
       }
-    }
-
-    if (!openAiRes || !openAiRes.ok) {
-      const isModelError =
-        lastErrorMsg.toLowerCase().includes("does not exist") ||
-        lastErrorMsg.toLowerCase().includes("not have access to it");
-
-      let userFacingError = lastErrorMsg;
-      if (isModelError) {
-        userFacingError =
-          "Akun OpenAI Anda belum memiliki akses ke Realtime API (model tidak ditemukan). " +
-          "Pastikan akun Anda di platform.openai.com memiliki saldo kredit aktif minimal $5 di menu Billing.";
-      } else if (lastErrorMsg.toLowerCase().includes("incorrect api key")) {
-        userFacingError = "OpenAI API Key yang Anda masukkan tidak valid. Periksa kembali kunci Anda di platform.openai.com.";
-      }
-
+      console.error("Gemini auth_tokens creation error:", tokenRes.status, errText);
       return NextResponse.json(
         {
           error:
-            userFacingError ||
-            "Gagal membuat sesi OpenAI Realtime. Periksa kuota atau izin API Key Anda.",
-          code: "OPENAI_UPSTREAM_ERROR",
-          details: lastErrorMsg,
+            parsedMsg ||
+            `Gagal membuat ephemeral token Gemini Live (Status ${tokenRes.status}). Periksa izin API Key Anda.`,
+          code: "GEMINI_AUTH_TOKEN_ERROR",
+          details: parsedMsg,
         },
-        { status: openAiRes ? (openAiRes.status >= 500 ? 502 : 400) : 502 }
+        { status: tokenRes.status >= 500 ? 502 : 400 }
       );
     }
 
-    const data = await openAiRes.json();
-    const clientSecretValue =
-      data.client_secret?.value ||
-      (typeof data.client_secret === "string" ? data.client_secret : null) ||
-      data.value;
+    const tokenData = await tokenRes.json();
+    const tokenName = tokenData.name;
 
-    if (!clientSecretValue) {
+    if (!tokenName) {
       return NextResponse.json(
         {
-          error: "OpenAI tidak mengembalikan token client secret yang valid.",
-          code: "INVALID_SECRET_RESPONSE",
+          error: "Google tidak mengembalikan token name yang valid.",
+          code: "INVALID_TOKEN_RESPONSE",
         },
         { status: 502 }
       );
     }
 
-    // Return the ephemeral client secret and session config to client
+    // 4. Increment daily usage count for this client on successful token generation
+    todayCount += 1;
+    dailySessions.set(clientId, { date: today, count: todayCount });
+    const remainingSessions = Math.max(0, MAX_SESSIONS_PER_DAY - todayCount);
+
     return NextResponse.json({
-      client_secret: clientSecretValue,
-      expires_at: data.client_secret?.expires_at,
-      session_id: data.id,
-      model: data.model || selectedModel,
-      voice: data.voice || voice,
+      token: tokenName,
+      client_secret: tokenName, // alias for backwards compatibility
+      provider: "gemini",
+      model,
+      voice,
+      max_duration_seconds: MAX_SESSION_DURATION_SECONDS,
+      remaining_sessions_today: remainingSessions,
+      max_sessions_per_day: MAX_SESSIONS_PER_DAY,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Internal Server Error";
     console.error("Voice session route exception:", message);
     return NextResponse.json(
       {
-        error: "Terjadi kesalahan saat memproses sesi suara. Silakan coba kembali.",
+        error: "Terjadi kesalahan saat memproses sesi Gemini Live. Silakan coba kembali.",
         details: message,
       },
       { status: 500 }

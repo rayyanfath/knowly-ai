@@ -18,6 +18,60 @@ export interface VoiceMessage {
   timestamp: number;
 }
 
+const DEFAULT_SESSION_DURATION = 300; // 5 minutes in seconds
+const DEFAULT_MAX_SESSIONS_PER_DAY = 3;
+
+/**
+ * Resample Float32 audio samples to 16,000 Hz Int16 PCM mono.
+ */
+function downsampleTo16k(input: Float32Array, inputSampleRate: number): Int16Array {
+  if (inputSampleRate === 16000) {
+    const output = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i] ?? 0));
+      output[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return output;
+  }
+  const ratio = inputSampleRate / 16000;
+  const newLength = Math.round(input.length / ratio);
+  const output = new Int16Array(newLength);
+  for (let i = 0; i < newLength; i++) {
+    const inputIndex = Math.min(Math.round(i * ratio), input.length - 1);
+    const s = Math.max(-1, Math.min(1, input[inputIndex] ?? 0));
+    output[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return output;
+}
+
+/**
+ * Convert Int16Array PCM samples to a base64 string.
+ */
+function pcmToBase64(pcmData: Int16Array): string {
+  const bytes = new Uint8Array(pcmData.buffer, pcmData.byteOffset, pcmData.byteLength);
+  let binary = "";
+  const len = bytes.byteLength;
+  const chunkSize = 8192;
+  for (let i = 0; i < len; i += chunkSize) {
+    const chunk = bytes.subarray(i, Math.min(i + chunkSize, len));
+    binary += String.fromCharCode.apply(null, chunk as unknown as number[]);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Decode a base64 string of 16-bit PCM little-endian samples into an Int16Array.
+ */
+function base64ToInt16(base64: string): Int16Array {
+  const binary = atob(base64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(len / 2));
+}
+
 export function useRealtimeVoice() {
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [isMuted, setIsMuted] = useState<boolean>(false);
@@ -28,20 +82,36 @@ export function useRealtimeVoice() {
   const [liveAiText, setLiveAiText] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // References for WebRTC and Audio objects
-  const peerConnectionRef = useRef<RTCPeerConnection | null>(null);
-  const dataChannelRef = useRef<RTCDataChannel | null>(null);
+  // Quota & Countdown limits
+  const [timeRemaining, setTimeRemaining] = useState<number>(DEFAULT_SESSION_DURATION);
+  const [remainingSessionsToday, setRemainingSessionsToday] = useState<number>(DEFAULT_MAX_SESSIONS_PER_DAY);
+  const [maxSessionsPerDay, setMaxSessionsPerDay] = useState<number>(DEFAULT_MAX_SESSIONS_PER_DAY);
+  const [isQuotaExceeded, setIsQuotaExceeded] = useState<boolean>(false);
+
+  // Audio & WebSocket refs
+  const wsRef = useRef<WebSocket | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
-  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
+  const inputAudioCtxRef = useRef<AudioContext | null>(null);
+  const outputAudioCtxRef = useRef<AudioContext | null>(null);
+  const scriptProcessorRef = useRef<ScriptProcessorNode | null>(null);
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
   const aiAnalyserRef = useRef<AnalyserNode | null>(null);
+  const aiGainRef = useRef<GainNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
 
-  // Active assistant response tracker for barge-in / interruption
-  const isAiSpeakingRef = useRef<boolean>(false);
+  // Audio playback queue scheduling
+  const scheduledSourcesRef = useRef<AudioBufferSourceNode[]>([]);
+  const nextScheduledTimeRef = useRef<number>(0);
+  const isMutedRef = useRef<boolean>(false);
+  isMutedRef.current = isMuted;
 
-  // Audio frequency / volume meter loop
+  // Active AI turn text buffer
+  const liveAiAccumulatorRef = useRef<string>("");
+
+  // 5-minute countdown timer ref
+  const countdownTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Audio volume metering loop
   const startVolumeAnalysis = useCallback((micAnalyser: AnalyserNode, aiAnalyser: AnalyserNode) => {
     const micData = new Uint8Array(micAnalyser.fftSize);
     const aiData = new Uint8Array(aiAnalyser.fftSize);
@@ -56,7 +126,7 @@ export function useRealtimeVoice() {
         micSum += val * val;
       }
       const micRms = Math.sqrt(micSum / micData.length);
-      const normalizedMic = Math.min(1, micRms * 4.5);
+      const normalizedMic = Math.min(1, micRms * 5.0);
       setMicVolume(normalizedMic);
 
       // 2. AI Audio Volume
@@ -77,11 +147,50 @@ export function useRealtimeVoice() {
     updateMeter();
   }, []);
 
+  // Stop all playing and queued AI audio buffers (for barge-in interruption)
+  const stopAllAiAudio = useCallback(() => {
+    scheduledSourcesRef.current.forEach((src) => {
+      try {
+        src.stop();
+        src.disconnect();
+      } catch {
+        // Source might already have finished
+      }
+    });
+    scheduledSourcesRef.current = [];
+    if (outputAudioCtxRef.current) {
+      nextScheduledTimeRef.current = outputAudioCtxRef.current.currentTime;
+    } else {
+      nextScheduledTimeRef.current = 0;
+    }
+  }, []);
+
   // Comprehensive resource cleanup
   const cleanup = useCallback(() => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
+    }
+
+    stopAllAiAudio();
+
+    if (wsRef.current) {
+      try {
+        wsRef.current.close();
+      } catch {
+        // Ignore close error
+      }
+      wsRef.current = null;
+    }
+
+    if (scriptProcessorRef.current) {
+      scriptProcessorRef.current.disconnect();
+      scriptProcessorRef.current = null;
     }
 
     if (localStreamRef.current) {
@@ -89,348 +198,372 @@ export function useRealtimeVoice() {
       localStreamRef.current = null;
     }
 
-    if (dataChannelRef.current) {
-      dataChannelRef.current.close();
-      dataChannelRef.current = null;
+    if (inputAudioCtxRef.current && inputAudioCtxRef.current.state !== "closed") {
+      inputAudioCtxRef.current.close().catch(() => {});
+      inputAudioCtxRef.current = null;
     }
 
-    if (peerConnectionRef.current) {
-      peerConnectionRef.current.close();
-      peerConnectionRef.current = null;
-    }
-
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.pause();
-      remoteAudioRef.current.srcObject = null;
-      remoteAudioRef.current.remove();
-      remoteAudioRef.current = null;
-    }
-
-    if (audioContextRef.current && audioContextRef.current.state !== "closed") {
-      audioContextRef.current.close().catch(() => {});
-      audioContextRef.current = null;
+    if (outputAudioCtxRef.current && outputAudioCtxRef.current.state !== "closed") {
+      outputAudioCtxRef.current.close().catch(() => {});
+      outputAudioCtxRef.current = null;
     }
 
     setMicVolume(0);
     setAiVolume(0);
-    isAiSpeakingRef.current = false;
-  }, []);
+  }, [stopAllAiAudio]);
 
-  // Toggle Mute
-  const toggleMute = useCallback(() => {
-    if (localStreamRef.current) {
-      const audioTracks = localStreamRef.current.getAudioTracks();
-      const firstTrack = audioTracks[0];
-      if (firstTrack) {
-        const nextState = !firstTrack.enabled;
-        firstTrack.enabled = nextState;
-        setIsMuted(!nextState);
-      }
+  // Handle incoming Gemini Live WebSocket events
+  const handleServerMessage = useCallback((msg: any) => {
+    // 1. Setup Complete
+    if (msg.setupComplete) {
+      setStatus("listening");
+      return;
     }
-  }, []);
 
-  // Handle OpenAI Realtime Server Events
-  const handleServerEvent = useCallback((event: Record<string, unknown>) => {
-    const type = event.type as string;
+    // 2. Server Content (Model Turn, Interruption, Audio Chunks)
+    if (msg.serverContent) {
+      const serverContent = msg.serverContent;
 
-    switch (type) {
-      // 1. User starts speaking (Detected by server-side VAD)
-      case "input_audio_buffer.speech_started": {
+      // Handle Barge-in / Interruption
+      if (serverContent.interrupted) {
+        stopAllAiAudio();
         setStatus("listening");
-        // BARGE-IN / INTERRUPTION:
-        // When user speaks while AI is answering, immediately silence local AI audio
-        if (remoteAudioRef.current && isAiSpeakingRef.current) {
-          remoteAudioRef.current.pause();
-          remoteAudioRef.current.currentTime = 0;
-        }
-        isAiSpeakingRef.current = false;
-        break;
-      }
-
-      // 2. User stops speaking
-      case "input_audio_buffer.speech_stopped": {
-        setStatus("thinking");
-        break;
-      }
-
-      // 3. User speech transcript completed
-      case "conversation.item.input_audio_transcription.completed": {
-        const transcript = (event.transcript as string) || "";
-        if (transcript.trim()) {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: "user-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-              sender: "user",
-              text: transcript.trim(),
-              timestamp: Date.now(),
-            },
-          ]);
-          setLiveUserText("");
-        }
-        break;
-      }
-
-      // 4. AI streaming text delta
-      case "response.audio_transcript.delta": {
-        const delta = (event.delta as string) || "";
-        setLiveAiText((prev) => prev + delta);
-        break;
-      }
-
-      // 5. AI streaming audio delta -> AI is actively speaking
-      case "response.audio.delta": {
-        if (!isAiSpeakingRef.current) {
-          isAiSpeakingRef.current = true;
-          if (remoteAudioRef.current && remoteAudioRef.current.paused) {
-            remoteAudioRef.current.play().catch(() => {});
-          }
-        }
-        setStatus("speaking");
-        break;
-      }
-
-      // 6. AI finished current utterance
-      case "response.audio_transcript.done": {
-        const transcript = (event.transcript as string) || "";
-        if (transcript.trim()) {
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: "ai-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
-              sender: "assistant",
-              text: transcript.trim(),
-              timestamp: Date.now(),
-            },
-          ]);
-        }
+        liveAiAccumulatorRef.current = "";
         setLiveAiText("");
-        break;
+        return;
       }
 
-      // 7. Full response cycle finished
-      case "response.done": {
-        isAiSpeakingRef.current = false;
-        setStatus("connected");
-        break;
-      }
-
-      // 8. Error from OpenAI
-      case "error": {
-        const errObj = event.error as Record<string, unknown> | undefined;
-        const msg = (errObj?.message as string) || "Terjadi kendala pada OpenAI Realtime.";
-        console.error("OpenAI Realtime error event:", event);
-        setErrorMessage(msg);
-        break;
-      }
-
-      default:
-        break;
-    }
-  }, []);
-
-  // Start Realtime WebRTC Conversation
-  const startConversation = useCallback(async (customApiKey?: string) => {
-    cleanup();
-    setErrorMessage(null);
-    setStatus("connecting");
-
-    try {
-      // 1. Verify Browser Support
-      if (typeof window === "undefined" || !navigator?.mediaDevices?.getUserMedia) {
-        throw new Error("Browser Anda belum mendukung WebRTC atau akses mikrofon.");
-      }
-
-      // 2. Request Microphone Access
-      let localStream: MediaStream;
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
-        localStreamRef.current = localStream;
-      } catch (micErr: unknown) {
-        const errName = (micErr as Error)?.name || "";
-        if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
-          throw new Error("Izin mikrofon ditolak. Berikan izin mikrofon pada browser Anda untuk berbicara dengan AI.");
-        }
-        if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
-          throw new Error("Mikrofon tidak ditemukan pada perangkat Anda. Sambungkan mikrofon dan coba lagi.");
-        }
-        throw new Error("Gagal mengakses mikrofon: " + ((micErr as Error)?.message || ""));
-      }
-
-      // 3. Request Ephemeral Client Secret from Backend
-      const userKey =
-        customApiKey?.trim() ||
-        (typeof window !== "undefined" ? localStorage.getItem("knowly_openai_api_key") || "" : "");
-
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (userKey) {
-        headers["x-openai-api-key"] = userKey;
-      }
-
-      let sessionRes = await fetch("/api/v1/voice/session", {
-        method: "POST",
-        headers,
-        body: JSON.stringify(userKey ? { apiKey: userKey } : {}),
-      });
-
-      if (!sessionRes.ok) {
-        let errorMsg = `Gagal memulai sesi suara (${sessionRes.status}).`;
-        try {
-          const errJson = await sessionRes.json();
-          if (typeof errJson.error === "string") {
-            errorMsg = errJson.error;
-          } else if (errJson.error && typeof errJson.error.message === "string") {
-            errorMsg = errJson.error.message;
-          } else if (typeof errJson.detail === "string") {
-            errorMsg = errJson.detail;
-          } else if (errJson.detail && typeof errJson.detail.message === "string") {
-            errorMsg = errJson.detail.message;
-          } else if (Array.isArray(errJson.detail)) {
-            errorMsg = errJson.detail.map((d: any) => d.msg || JSON.stringify(d)).join(", ");
-          } else if (typeof errJson.message === "string") {
-            errorMsg = errJson.message;
+      // Handle Model Turn Parts (Audio & Text)
+      if (serverContent.modelTurn && Array.isArray(serverContent.modelTurn.parts)) {
+        for (const part of serverContent.modelTurn.parts) {
+          // Live Text Transcript Chunk
+          if (part.text) {
+            liveAiAccumulatorRef.current += part.text;
+            setLiveAiText(liveAiAccumulatorRef.current);
           }
-        } catch {
-          const errText = await sessionRes.text().catch(() => "");
-          if (errText) errorMsg = errText;
+
+          // Real-time Audio Playback (PCM 24kHz)
+          if (part.inlineData && part.inlineData.data) {
+            const outCtx = outputAudioCtxRef.current;
+            if (outCtx) {
+              try {
+                if (outCtx.state === "suspended") {
+                  outCtx.resume().catch(() => {});
+                }
+
+                const pcm16 = base64ToInt16(part.inlineData.data);
+                if (pcm16.length > 0) {
+                  const audioBuffer = outCtx.createBuffer(1, pcm16.length, 24000);
+                  const channelData = audioBuffer.getChannelData(0);
+                  for (let i = 0; i < pcm16.length; i++) {
+                    const sample = pcm16[i] ?? 0;
+                    channelData[i] = sample / 32768.0;
+                  }
+
+                  const source = outCtx.createBufferSource();
+                  source.buffer = audioBuffer;
+
+                  if (aiGainRef.current) {
+                    source.connect(aiGainRef.current);
+                  } else {
+                    source.connect(outCtx.destination);
+                  }
+
+                  const curTime = outCtx.currentTime;
+                  const startTime = Math.max(curTime, nextScheduledTimeRef.current);
+                  source.start(startTime);
+                  nextScheduledTimeRef.current = startTime + audioBuffer.duration;
+                  scheduledSourcesRef.current.push(source);
+
+                  setStatus("speaking");
+
+                  source.onended = () => {
+                    // Check if all scheduled audio has finished
+                    if (
+                      outputAudioCtxRef.current &&
+                      outputAudioCtxRef.current.currentTime >= nextScheduledTimeRef.current - 0.05
+                    ) {
+                      setStatus("listening");
+                    }
+                  };
+                }
+              } catch (playErr) {
+                console.error("Audio buffer playback error:", playErr);
+              }
+            }
+          }
         }
-        throw new Error(errorMsg);
       }
 
-      const sessionData = await sessionRes.json();
-      const ephemeralKey = sessionData.client_secret;
-      const model = sessionData.model || "gpt-4o-mini-realtime-preview";
-
-      if (!ephemeralKey) {
-        throw new Error("Server tidak mengembalikan ephemeral client secret.");
-      }
-
-      // 4. Create WebRTC PeerConnection
-      const pc = new RTCPeerConnection();
-      peerConnectionRef.current = pc;
-
-      // 5. Setup AudioContext and Audio Nodes for Visualization
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const audioCtx = new AudioCtx();
-      audioContextRef.current = audioCtx;
-
-      const micSource = audioCtx.createMediaStreamSource(localStream);
-      const micAnalyser = audioCtx.createAnalyser();
-      micAnalyser.fftSize = 256;
-      micSource.connect(micAnalyser);
-      micAnalyserRef.current = micAnalyser;
-
-      const aiAnalyser = audioCtx.createAnalyser();
-      aiAnalyser.fftSize = 256;
-      aiAnalyserRef.current = aiAnalyser;
-
-      // 6. Setup Remote Audio Output
-      const remoteAudio = document.createElement("audio");
-      remoteAudio.autoplay = true;
-      remoteAudioRef.current = remoteAudio;
-
-      pc.ontrack = (event) => {
-        const remoteStream = event.streams[0];
-        if (!remoteStream) return;
-        remoteAudio.srcObject = remoteStream;
-
-        // Connect remote stream to AI audio analyzer for visualizer
-        try {
-          const aiSource = audioCtx.createMediaStreamSource(remoteStream);
-          aiSource.connect(aiAnalyser);
-        } catch (e) {
-          console.warn("Could not connect remote stream to analyser:", e);
+      // Turn Complete
+      if (serverContent.turnComplete) {
+        const fullText = liveAiAccumulatorRef.current.trim();
+        if (fullText) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: "msg-" + Date.now(),
+              sender: "assistant",
+              text: fullText,
+              timestamp: Date.now(),
+            },
+          ]);
+          liveAiAccumulatorRef.current = "";
+          setLiveAiText("");
         }
-      };
-
-      // 7. Add local audio tracks to peer connection
-      localStream.getAudioTracks().forEach((track) => pc.addTrack(track, localStream));
-
-      // 8. Create Data Channel for Realtime Events
-      const dc = pc.createDataChannel("oai-events");
-      dataChannelRef.current = dc;
-
-      dc.onopen = () => {
-        setStatus("connected");
-      };
-
-      dc.onclose = () => {
-        setStatus("idle");
-      };
-
-      dc.onerror = (e) => {
-        console.error("Data channel error:", e);
-      };
-
-      dc.onmessage = (e) => {
-        try {
-          const parsed = JSON.parse(e.data);
-          handleServerEvent(parsed);
-        } catch (parseErr) {
-          console.error("Failed to parse realtime event:", parseErr);
-        }
-      };
-
-      // 9. PeerConnection Connection State Listener
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === "connected") {
-          setStatus("connected");
-        } else if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
-          setErrorMessage("Koneksi audio terputus. Silakan mulai ulang percakapan.");
-          cleanup();
-          setStatus("error");
-        }
-      };
-
-      // 10. Create WebRTC SDP Offer
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      // 11. Send Offer to OpenAI Realtime Endpoint
-      const sdpRes = await fetch(`https://api.openai.com/v1/realtime?model=${model}`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${ephemeralKey}`,
-          "Content-Type": "application/sdp",
-        },
-        body: offer.sdp,
-      });
-
-      if (!sdpRes.ok) {
-        const sdpErr = await sdpRes.text().catch(() => "");
-        console.error("OpenAI WebRTC SDP Answer Error:", sdpRes.status, sdpErr);
-        throw new Error(`OpenAI WebRTC handshake gagal (${sdpRes.status}).`);
       }
-
-      const answerSdp = await sdpRes.text();
-      await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
-
-      // 12. Start audio visualizer animation loop
-      startVolumeAnalysis(micAnalyser, aiAnalyser);
-    } catch (err: unknown) {
-      cleanup();
-      setStatus("error");
-      let msg = "Gagal menghubungkan ke Voice Assistant.";
-      if (err instanceof Error) {
-        msg = err.message;
-      } else if (typeof err === "string") {
-        msg = err;
-      } else if (err && typeof err === "object") {
-        msg = (err as Record<string, unknown>).message as string || (err as Record<string, unknown>).error as string || JSON.stringify(err);
-      }
-      if (msg === "[object Object]" || !msg || !msg.trim()) {
-        msg = "OPENAI_API_KEY belum dikonfigurasi di server. Silakan masukkan OpenAI API Key Anda untuk memulai.";
-      }
-      setErrorMessage(msg);
-      console.error("Voice Assistant Connection Error:", err);
     }
-  }, [cleanup, handleServerEvent, startVolumeAnalysis]);
+  }, [stopAllAiAudio]);
+
+  // Start real-time voice conversation
+  const startConversation = useCallback(
+    async (customApiKey?: string) => {
+      try {
+        cleanup();
+        setErrorMessage(null);
+        setStatus("connecting");
+        setTimeRemaining(DEFAULT_SESSION_DURATION);
+
+        // 1. Request microphone permission early
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+        } catch (micErr: unknown) {
+          console.error("Microphone access error:", micErr);
+          setStatus("error");
+          setErrorMessage(
+            "Izin mikrofon diperlukan untuk menggunakan Knowly Voice Assistant. Silakan aktifkan izin mikrofon di browser Anda."
+          );
+          return;
+        }
+        localStreamRef.current = stream;
+
+        // 2. Fetch Ephemeral Auth Token from backend
+        const sessionHeaders: HeadersInit = { "Content-Type": "application/json" };
+        if (customApiKey?.trim()) {
+          sessionHeaders["x-gemini-api-key"] = customApiKey.trim();
+        }
+
+        const sessionRes = await fetch("/api/v1/voice/session", {
+          method: "POST",
+          headers: sessionHeaders,
+          body: JSON.stringify({
+            apiKey: customApiKey?.trim() || undefined,
+            provider: "gemini",
+          }),
+        });
+
+        if (!sessionRes.ok) {
+          const errJson = await sessionRes.json().catch(() => null);
+          let rawError = errJson?.error || errJson?.detail;
+          if (typeof rawError === "object" && rawError !== null) {
+            rawError = (rawError as any).message || JSON.stringify(rawError);
+          }
+          const finalMsg = typeof rawError === "string" ? rawError : "Gagal membuat sesi suara.";
+
+          if (sessionRes.status === 429) {
+            setIsQuotaExceeded(true);
+            setRemainingSessionsToday(0);
+          }
+
+          throw new Error(finalMsg);
+        }
+
+        const sessionData = await sessionRes.json();
+        const ephemeralToken = sessionData.token || sessionData.client_secret;
+        const maxDuration = sessionData.max_duration_seconds || DEFAULT_SESSION_DURATION;
+        const remaining = sessionData.remaining_sessions_today ?? 2;
+        const maxSessions = sessionData.max_sessions_per_day ?? DEFAULT_MAX_SESSIONS_PER_DAY;
+
+        setRemainingSessionsToday(remaining);
+        setMaxSessionsPerDay(maxSessions);
+        setTimeRemaining(maxDuration);
+
+        if (!ephemeralToken) {
+          throw new Error("Server tidak mengembalikan ephemeral token yang valid.");
+        }
+
+        // 3. Setup Web Audio API Contexts
+        const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+        const inputCtx = new AudioContextClass();
+        const outCtx = new AudioContextClass({ sampleRate: 24000 });
+        inputAudioCtxRef.current = inputCtx;
+        outputAudioCtxRef.current = outCtx;
+
+        if (inputCtx.state === "suspended") {
+          await inputCtx.resume();
+        }
+        if (outCtx.state === "suspended") {
+          await outCtx.resume();
+        }
+
+        // 4. Setup Audio Nodes & Volume Analysers
+        const micSource = inputCtx.createMediaStreamSource(stream);
+        const micAnalyser = inputCtx.createAnalyser();
+        micAnalyser.fftSize = 256;
+        micAnalyserRef.current = micAnalyser;
+        micSource.connect(micAnalyser);
+
+        const aiAnalyser = outCtx.createAnalyser();
+        aiAnalyser.fftSize = 256;
+        aiAnalyserRef.current = aiAnalyser;
+
+        const aiGain = outCtx.createGain();
+        aiGain.gain.value = 1.0;
+        aiGainRef.current = aiGain;
+        aiGain.connect(aiAnalyser);
+        aiAnalyser.connect(outCtx.destination);
+
+        // 5. Connect to Gemini Live WebSocket Endpoint
+        const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(
+          ephemeralToken
+        )}`;
+        const ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          setStatus("connected");
+
+          // Send initial Setup message
+          const setupMsg = {
+            setup: {
+              model: sessionData.model || "models/gemini-2.0-flash-exp",
+              generationConfig: {
+                responseModalities: ["AUDIO"],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: sessionData.voice || "Aoede",
+                    },
+                  },
+                },
+              },
+              systemInstruction: {
+                parts: [
+                  {
+                    text:
+                      "Anda adalah Knowly AI Voice Assistant, asisten kecerdasan dokumen dan riset yang ramah, responsif, dan cerdas, dikembangkan oleh Rayyan Fathan Addani. " +
+                      "Berbicaralah dalam bahasa Indonesia yang santun, alami, dan tidak terlalu formal. " +
+                      "Berikan jawaban yang ringkas, padat, dan langsung ke inti permasalahan karena ini adalah percakapan suara langsung dua arah. " +
+                      "Jangan mengarang jawaban jika tidak yakin; katakan secara jujur dan tawarkan bantuan lain seputar Knowly AI.",
+                  },
+                ],
+              },
+            },
+          };
+          ws.send(JSON.stringify(setupMsg));
+
+          // 6. Setup Audio Worklet / ScriptProcessor for 16kHz PCM streaming
+          const processor = inputCtx.createScriptProcessor(4096, 1, 1);
+          scriptProcessorRef.current = processor;
+
+          processor.onaudioprocess = (e) => {
+            if (
+              isMutedRef.current ||
+              !wsRef.current ||
+              wsRef.current.readyState !== WebSocket.OPEN
+            ) {
+              return;
+            }
+            const inputData = e.inputBuffer.getChannelData(0);
+            const pcm16 = downsampleTo16k(inputData, inputCtx.sampleRate);
+            if (pcm16.length === 0) return;
+
+            const base64Data = pcmToBase64(pcm16);
+            wsRef.current.send(
+              JSON.stringify({
+                realtimeInput: {
+                  mediaChunks: [
+                    {
+                      mimeType: "audio/pcm;rate=16000",
+                      data: base64Data,
+                    },
+                  ],
+                },
+              })
+            );
+          };
+
+          micSource.connect(processor);
+          processor.connect(inputCtx.destination);
+
+          // 7. Start Volume Visualizer Meter
+          startVolumeAnalysis(micAnalyser, aiAnalyser);
+
+          // 8. Start 5-minute Countdown Timer (300 seconds)
+          let secondsLeft = maxDuration;
+          if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+          countdownTimerRef.current = setInterval(() => {
+            secondsLeft -= 1;
+            setTimeRemaining(secondsLeft);
+            if (secondsLeft <= 0) {
+              if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+              cleanup();
+              setStatus("idle");
+              setErrorMessage("Sesi percakapan 5 menit telah berakhir. Silakan mulai sesi baru.");
+            }
+          }, 1000);
+        };
+
+        ws.onmessage = async (event) => {
+          try {
+            let raw = event.data;
+            if (raw instanceof Blob) {
+              raw = await raw.text();
+            }
+            const msg = JSON.parse(raw);
+            handleServerMessage(msg);
+          } catch (parseErr) {
+            console.error("Gemini Live WebSocket parse error:", parseErr);
+          }
+        };
+
+        ws.onerror = (e) => {
+          console.error("Gemini Live WebSocket error:", e);
+        };
+
+        ws.onclose = (e) => {
+          if (status !== "idle" && status !== "error") {
+            if (e.code !== 1000) {
+              setErrorMessage(
+                e.reason || "Koneksi Gemini Live ditutup. Silakan mulai ulang percakapan."
+              );
+              setStatus("error");
+            } else {
+              setStatus("idle");
+            }
+          }
+          cleanup();
+        };
+      } catch (err: unknown) {
+        cleanup();
+        setStatus("error");
+        let msg = "Gagal menghubungkan ke Gemini Voice Assistant.";
+        if (err instanceof Error) {
+          msg = err.message;
+        } else if (typeof err === "string") {
+          msg = err;
+        } else if (err && typeof err === "object") {
+          msg =
+            (err as any).message ||
+            (err as any).error ||
+            JSON.stringify(err);
+        }
+        if (msg === "[object Object]" || !msg || !msg.trim()) {
+          msg = "GEMINI_API_KEY belum dikonfigurasi di server. Silakan masukkan Gemini API Key Anda untuk memulai.";
+        }
+        setErrorMessage(msg);
+        console.error("Gemini Voice Assistant Connection Error:", err);
+      }
+    },
+    [cleanup, handleServerMessage, startVolumeAnalysis, status]
+  );
 
   // End conversation cleanly
   const endConversation = useCallback(() => {
@@ -440,7 +573,20 @@ export function useRealtimeVoice() {
     setLiveAiText("");
   }, [cleanup]);
 
-  // Clean on unmount
+  // Toggle Mute
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => {
+      const next = !prev;
+      if (localStreamRef.current) {
+        localStreamRef.current.getAudioTracks().forEach((track) => {
+          track.enabled = !next;
+        });
+      }
+      return next;
+    });
+  }, []);
+
+  // Clean up on unmount
   useEffect(() => {
     return () => {
       cleanup();
@@ -456,6 +602,10 @@ export function useRealtimeVoice() {
     liveUserText,
     liveAiText,
     errorMessage,
+    timeRemaining,
+    remainingSessionsToday,
+    maxSessionsPerDay,
+    isQuotaExceeded,
     startConversation,
     endConversation,
     toggleMute,
