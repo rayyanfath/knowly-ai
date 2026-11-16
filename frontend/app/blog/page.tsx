@@ -124,13 +124,8 @@ export default function BlogListingPage() {
       {/* Hero Featured Article (Mobile-first fluid clamp) */}
       <section className="relative overflow-hidden border-b border-[#eaecf0] bg-linear-to-b from-white via-zinc-50/50 to-white py-6 sm:py-14 px-4 sm:px-12">
         <div className="mx-auto max-w-5xl space-y-4 sm:space-y-8">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4">
-            <span className="order-first sm:order-none inline-flex items-center gap-1 rounded-full bg-zinc-950 text-white text-[11px] sm:text-xs font-bold px-3 py-1 shadow-xs shrink-0">
-              <Sparkles className="h-3 w-3 text-amber-400" />
-              {featured.badge}
-            </span>
-
-            <h1 className="text-[clamp(1.35rem,4vw,2.75rem)] font-black tracking-tight text-zinc-950 max-w-3xl leading-[1.2]">
+          <div>
+            <h1 className="text-[clamp(1.5rem,4.5vw,2.85rem)] font-black tracking-tight text-zinc-950 max-w-3xl leading-[1.2]">
               {lang === "en" ? featured.titleEn : featured.titleId}
             </h1>
           </div>
@@ -173,76 +168,83 @@ export default function BlogListingPage() {
       {/* Main Content & Categories */}
       <main className="mx-auto max-w-5xl py-6 sm:py-12 px-4 sm:px-12 space-y-8 sm:space-y-12">
         {/* Sticky Filter Bar on Scroll */}
-        <div className="sticky top-16 z-30 -mx-4 sm:mx-0 px-4 sm:px-0 py-2.5 bg-white/95 backdrop-blur-md border-b border-zinc-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 shadow-2xs sm:shadow-none">
-          {/* Category Chips with Horizontal Snap & Auto-Center */}
-          <div
-            ref={chipsContainerRef}
-            className="flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0 scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden shrink-0"
-          >
-            {/* All Topics Chip */}
-            <button
-              ref={selectedCategory === "all" && !showOnlyBookmarks ? activeChipRef : null}
-              type="button"
-              onClick={() => handleSelectCategory("all")}
-              aria-current={selectedCategory === "all" && !showOnlyBookmarks ? "page" : undefined}
-              className={`snap-start rounded-full px-3.5 sm:px-4 py-2 text-xs font-bold transition-all shrink-0 min-h-[36px] flex items-center justify-center ${
-                selectedCategory === "all" && !showOnlyBookmarks
-                  ? "bg-zinc-950 text-white shadow-xs"
-                  : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50 hover:text-black"
-              }`}
-            >
-              {lang === "en" ? "All Topics" : "Semua Topik"}
-            </button>
-
-            {/* Dynamic Category Chips from Config */}
-            {activeCategories.map((cat) => {
-              const isSelected = selectedCategory === cat.slug && !showOnlyBookmarks;
-              return (
+        <div className="sticky top-16 z-30 -mx-4 sm:mx-0 px-4 sm:px-0 py-2.5 bg-white/95 backdrop-blur-md border-b border-zinc-200 shadow-2xs sm:shadow-none">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            {/* Category Chips with Horizontal Snap & Swipeable to the right */}
+            <div className="relative flex-1 min-w-0 flex items-center">
+              <div
+                ref={chipsContainerRef}
+                className="flex items-center gap-1.5 sm:gap-2 w-full overflow-x-auto flex-nowrap pb-1 sm:pb-0 scroll-smooth snap-x snap-mandatory [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                style={{ WebkitOverflowScrolling: "touch" }}
+              >
+                {/* All Topics Chip */}
                 <button
-                  key={cat.slug}
-                  ref={isSelected ? activeChipRef : null}
+                  ref={selectedCategory === "all" && !showOnlyBookmarks ? activeChipRef : null}
                   type="button"
-                  onClick={() => handleSelectCategory(cat.slug)}
-                  aria-current={isSelected ? "page" : undefined}
-                  style={
-                    isSelected
-                      ? { backgroundColor: "#18181b", color: "#ffffff", borderColor: "#18181b" }
-                      : undefined
-                  }
+                  onClick={() => handleSelectCategory("all")}
+                  aria-current={selectedCategory === "all" && !showOnlyBookmarks ? "page" : undefined}
+                  className={`snap-start rounded-full px-3.5 sm:px-4 py-2 text-xs font-bold transition-all shrink-0 min-h-[36px] flex items-center justify-center ${
+                    selectedCategory === "all" && !showOnlyBookmarks
+                      ? "bg-zinc-950 text-white shadow-xs"
+                      : "bg-white text-zinc-600 border border-zinc-200 hover:bg-zinc-50 hover:text-black"
+                  }`}
+                >
+                  {lang === "en" ? "All Topics" : "Semua Topik"}
+                </button>
+
+                {/* Dynamic Category Chips from Config */}
+                {activeCategories.map((cat) => {
+                  const isSelected = selectedCategory === cat.slug && !showOnlyBookmarks;
+                  return (
+                    <button
+                      key={cat.slug}
+                      ref={isSelected ? activeChipRef : null}
+                      type="button"
+                      onClick={() => handleSelectCategory(cat.slug)}
+                      aria-current={isSelected ? "page" : undefined}
+                      style={
+                        isSelected
+                          ? { backgroundColor: "#18181b", color: "#ffffff", borderColor: "#18181b" }
+                          : undefined
+                      }
+                      className={`snap-start rounded-full px-3.5 sm:px-4 py-2 text-xs font-bold transition-all shrink-0 min-h-[36px] flex items-center gap-1.5 border ${
+                        isSelected
+                          ? "shadow-xs"
+                          : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50 hover:text-black"
+                      }`}
+                    >
+                      <CategoryIcon iconName={cat.ikon} className="h-3.5 w-3.5" />
+                      <span>{lang === "en" ? cat.nama.en : cat.nama.id}</span>
+                    </button>
+                  );
+                })}
+
+                {/* Bookmarks Filter Chip */}
+                <button
+                  ref={showOnlyBookmarks ? activeChipRef : null}
+                  type="button"
+                  onClick={() => {
+                    setShowOnlyBookmarks(true);
+                    setSelectedCategory("all");
+                  }}
+                  aria-current={showOnlyBookmarks ? "page" : undefined}
                   className={`snap-start rounded-full px-3.5 sm:px-4 py-2 text-xs font-bold transition-all shrink-0 min-h-[36px] flex items-center gap-1.5 border ${
-                    isSelected
-                      ? "shadow-xs"
+                    showOnlyBookmarks
+                      ? "bg-amber-600 text-white border-amber-600 shadow-xs"
                       : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50 hover:text-black"
                   }`}
                 >
-                  <CategoryIcon iconName={cat.ikon} className="h-3.5 w-3.5" />
-                  <span>{lang === "en" ? cat.nama.en : cat.nama.id}</span>
+                  <Bookmark className={`h-3.5 w-3.5 ${showOnlyBookmarks ? "fill-white" : ""}`} />
+                  <span>{lang === "en" ? "Saved" : "Tersimpan"} ({bookmarks.length})</span>
                 </button>
-              );
-            })}
+              </div>
 
-            {/* Bookmarks Filter Chip */}
-            <button
-              ref={showOnlyBookmarks ? activeChipRef : null}
-              type="button"
-              onClick={() => {
-                setShowOnlyBookmarks(true);
-                setSelectedCategory("all");
-              }}
-              aria-current={showOnlyBookmarks ? "page" : undefined}
-              className={`snap-start rounded-full px-3.5 sm:px-4 py-2 text-xs font-bold transition-all shrink-0 min-h-[36px] flex items-center gap-1.5 border ${
-                showOnlyBookmarks
-                  ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                  : "bg-white text-zinc-600 border-zinc-200 hover:bg-zinc-50 hover:text-black"
-              }`}
-            >
-              <Bookmark className={`h-3.5 w-3.5 ${showOnlyBookmarks ? "fill-white" : ""}`} />
-              <span>{lang === "en" ? "Saved" : "Tersimpan"} ({bookmarks.length})</span>
-            </button>
-          </div>
+              {/* Right edge fade indicator for horizontal scroll */}
+              <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-white via-white/80 to-transparent" />
+            </div>
 
-          {/* Search Box */}
-          <div className="relative w-full sm:w-64 shrink-0">
+            {/* Search Box */}
+            <div className="relative w-full sm:w-64 shrink-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
             <input
               ref={searchInputRef}
@@ -264,6 +266,7 @@ export default function BlogListingPage() {
             )}
           </div>
         </div>
+      </div>
 
         {/* Search / Filter Feedback Heading */}
         {(searchQuery || selectedCategory !== "all" || showOnlyBookmarks) && (
@@ -395,10 +398,10 @@ export default function BlogListingPage() {
                     </Link>
                   </div>
 
-                  {/* Mobile Horizontal Carousel (82vw scroll-snap peeking) / Desktop 3-col Grid */}
+                  {/* Mobile Horizontal Carousel (scroll-snap peeking) / Desktop 3-col Grid */}
                   <div className="sm:hidden -mx-4 px-4 flex gap-3 overflow-x-auto snap-x snap-mandatory pb-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                     {categoryPosts.map((post) => (
-                      <div key={post.slug} className="w-[82vw] shrink-0 snap-start">
+                      <div key={post.slug} className="w-[86vw] max-w-[340px] shrink-0 snap-start">
                         <BlogArticleCard post={post} lang={lang} showCategoryLink={false} />
                       </div>
                     ))}

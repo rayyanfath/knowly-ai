@@ -392,7 +392,7 @@ export default function BlogDetailPage() {
               {category && (
                 <Link
                   href={`/blog/kategori/${category.slug}`}
-                  className="text-xs font-bold text-amber-700 hover:underline inline-flex items-center gap-1"
+                  className="text-xs font-bold text-zinc-900 hover:text-zinc-600 inline-flex items-center gap-1"
                 >
                   <span>Lihat Semua</span>
                   <ArrowRight className="h-3 w-3" />

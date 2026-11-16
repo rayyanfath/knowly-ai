@@ -251,7 +251,7 @@ export default function CategoryDetailPage() {
                 </div>
 
                 <Link href={`/blog/${featuredPost.slug}`}>
-                  <h2 className="text-lg sm:text-2xl font-black text-zinc-950 hover:text-amber-600 transition-colors leading-snug">
+                  <h2 className="text-lg sm:text-2xl font-black text-zinc-950 hover:text-zinc-700 transition-colors leading-snug">
                     {lang === "en" ? featuredPost.titleEn : featuredPost.titleId}
                   </h2>
                 </Link>
