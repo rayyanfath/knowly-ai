@@ -145,8 +145,8 @@ export default function DashboardPage() {
           Browser Anda tidak mendukung tag video HTML5.
         </video>
 
-        {/* Model Selector Pills: pure white background wrapping all models completely, no cut-off */}
-        <div className="absolute left-1/2 bottom-8 sm:bottom-12 -translate-x-1/2 z-20 pointer-events-auto max-w-[96vw] sm:max-w-none overflow-x-auto sm:overflow-visible [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-1">
+        {/* Model Selector Pills: pure white background wrapping all models completely, positioned slightly higher for mobile */}
+        <div className="absolute left-1/2 bottom-14 sm:bottom-18 -translate-x-1/2 z-20 pointer-events-auto max-w-[96vw] sm:max-w-none overflow-x-auto sm:overflow-visible [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden px-1">
           <div className="flex items-center min-w-max w-max rounded-full bg-white p-1 sm:p-2 border border-[#e4e7ec] shadow-[0_20px_60px_rgba(0,0,0,0.65)] backdrop-blur-md transition-all hover:scale-[1.01] shrink-0">
             {models.map((m) => {
               const Icon = m.icon;

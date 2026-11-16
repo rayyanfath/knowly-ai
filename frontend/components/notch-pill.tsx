@@ -140,7 +140,7 @@ export function NotchPill() {
         style={{
           fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
           width: isMobile
-            ? (isExpanded ? "min(520px, calc(100vw - 20px))" : "145px")
+            ? (isExpanded ? "min(520px, calc(100vw - 20px))" : "152px")
             : (isExpanded ? "min(520px, calc(100vw - 32px))" : "165px"),
           height: isMobile ? "50px" : "56px",
           borderRadius: isMobile ? "0 0 18px 18px" : "0 0 22px 22px",
@@ -204,7 +204,7 @@ export function NotchPill() {
               className="h-5 w-5 sm:h-6 sm:w-6 object-contain drop-shadow-xs"
             />
             <span className="font-extrabold text-[12px] sm:text-[13.5px] tracking-tight text-zinc-950 whitespace-nowrap">
-              Knowly<span className="hidden xs:inline"> AI</span>
+              Knowly AI
             </span>
           </Link>
 
