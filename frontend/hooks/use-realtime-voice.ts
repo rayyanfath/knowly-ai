@@ -305,7 +305,7 @@ export function useRealtimeVoice() {
 
       const sessionData = await sessionRes.json();
       const ephemeralKey = sessionData.client_secret;
-      const model = sessionData.model || "gpt-4o-realtime-preview-2024-12-17";
+      const model = sessionData.model || "gpt-4o-mini-realtime-preview";
 
       if (!ephemeralKey) {
         throw new Error("Server tidak mengembalikan ephemeral client secret.");

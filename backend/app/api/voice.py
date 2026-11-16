@@ -51,8 +51,18 @@ async def create_voice_session(
             ),
         )
 
-    model = (body.model if body and body.model else None) or c.settings.openai_realtime_model
+    preferred_model = (body.model if body and body.model else None) or c.settings.openai_realtime_model
     voice = (body.voice if body and body.voice else None) or c.settings.openai_realtime_voice
+
+    model_candidates = list(
+        dict.fromkeys([
+            preferred_model,
+            "gpt-4o-mini-realtime-preview",
+            "gpt-4o-realtime-preview",
+            "gpt-4o-realtime-preview-2024-12-17",
+            "gpt-4o-realtime-preview-2024-10-01",
+        ])
+    )
 
     instructions = (
         "Anda adalah Knowly AI Voice Assistant, asisten riset dan kecerdasan dokumen cerdas yang ramah, "
@@ -62,45 +72,65 @@ async def create_voice_session(
         "Jangan pernah mengarang fakta jika tidak tahu; katakan secara jujur dan tawarkan alternatif bantuan."
     )
 
-    payload = {
-        "model": model,
-        "voice": voice,
-        "modalities": ["audio", "text"],
-        "instructions": instructions,
-        "input_audio_transcription": {"model": "whisper-1"},
-        "turn_detection": {
-            "type": "server_vad",
-            "threshold": 0.5,
-            "prefix_padding_ms": 300,
-            "silence_duration_ms": 500,
-        },
-    }
+    last_resp: httpx.Response | None = None
+    selected_model = preferred_model
 
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.post(
-                "https://api.openai.com/v1/realtime/sessions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json=payload,
+    for model in model_candidates:
+        selected_model = model
+        payload = {
+            "model": model,
+            "voice": voice,
+            "modalities": ["audio", "text"],
+            "instructions": instructions,
+            "input_audio_transcription": {"model": "whisper-1"},
+            "turn_detection": {
+                "type": "server_vad",
+                "threshold": 0.5,
+                "prefix_padding_ms": 300,
+                "silence_duration_ms": 500,
+            },
+        }
+
+        try:
+            async with httpx.AsyncClient(timeout=12.0) as client:
+                resp = await client.post(
+                    "https://api.openai.com/v1/realtime/sessions",
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json=payload,
+                )
+                last_resp = resp
+                if resp.status_code == 200:
+                    break
+                # If error is not model access related (e.g. invalid auth), stop trying
+                err_text = resp.text.lower()
+                if "does not exist" not in err_text and "not have access" not in err_text:
+                    break
+        except httpx.RequestError as exc:
+            logger.error("openai_realtime_connection_error", extra={"ctx": {"error": str(exc)}})
+            raise HTTPException(
+                status_code=502,
+                detail="Gagal menghubungi server OpenAI Realtime API. Periksa koneksi jaringan server.",
             )
-    except httpx.RequestError as exc:
-        logger.error("openai_realtime_connection_error", extra={"ctx": {"error": str(exc)}})
-        raise HTTPException(
-            status_code=502,
-            detail="Gagal menghubungi server OpenAI Realtime API. Periksa koneksi jaringan server.",
-        )
 
-    if resp.status_code != 200:
-        logger.error(
-            "openai_realtime_upstream_error",
-            extra={"ctx": {"status": resp.status_code, "body": resp.text[:200]}},
-        )
+    resp = last_resp
+    if resp is None or resp.status_code != 200:
+        err_msg = ""
+        if resp is not None:
+            try:
+                err_msg = resp.json().get("error", {}).get("message", "")
+            except Exception:
+                err_msg = resp.text[:200]
+        if "does not exist" in err_msg.lower() or "not have access" in err_msg.lower():
+            err_msg = (
+                "Akun OpenAI Anda belum memiliki akses ke Realtime API (model tidak ditemukan). "
+                "Pastikan akun Anda di platform.openai.com memiliki saldo kredit aktif minimal $5 di menu Billing."
+            )
         raise HTTPException(
-            status_code=resp.status_code if resp.status_code < 500 else 502,
-            detail=f"OpenAI Realtime API mengembalikan status {resp.status_code}. Periksa izin atau kuota API Key.",
+            status_code=resp.status_code if resp and resp.status_code < 500 else 502,
+            detail=err_msg or f"OpenAI Realtime API mengembalikan status {resp.status_code if resp else 502}.",
         )
 
     data: dict[str, Any] = resp.json()
