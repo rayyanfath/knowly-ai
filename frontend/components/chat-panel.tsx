@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   Mic,
-  MicOff,
   MoreHorizontal,
   Paperclip,
   Plus,
@@ -21,6 +20,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MessageView } from "@/components/message-view";
 import { DriveUploadModal } from "@/components/modals/drive-upload-modal";
 import { OtherUploadModal } from "@/components/modals/other-upload-modal";
+import { VoiceAssistantModal } from "@/components/voice/voice-assistant-modal";
 import { api, ApiError } from "@/lib/api";
 import type { ChatMessage, ChatSession, Citation } from "@/lib/schemas";
 
@@ -88,57 +88,8 @@ export function ChatPanel({
   const [uploadBanner, setUploadBanner] = useState<string | null>(null);
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const recognitionRef = useRef<any>(null);
-
-  const toggleVoiceInput = () => {
-    if (typeof window === "undefined") return;
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: any }).SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: any }).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      alert("Browser Anda belum mendukung input suara Web Speech API. Coba gunakan Google Chrome.");
-      return;
-    }
-
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = true;
-      recognition.lang = lang === "en" ? "en-US" : "id-ID";
-
-      recognition.onstart = () => {
-        setIsListening(true);
-      };
-
-      recognition.onresult = (event: any) => {
-        const transcript = Array.from(event.results)
-          .map((result: any) => result[0].transcript)
-          .join("");
-        setInput(transcript);
-      };
-
-      recognition.onerror = () => {
-        setIsListening(false);
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch {
-      setIsListening(false);
-    }
-  };
+  const [showVoiceModal, setShowVoiceModal] = useState(false);
 
   const toggleTextToSpeech = () => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -773,19 +724,15 @@ export function ChatPanel({
               )}
             </div>
 
-            {/* Voice Input (Speech to Text) Button */}
+            {/* Voice Assistant (OpenAI Realtime Voice Experience) */}
             <button
               type="button"
-              onClick={toggleVoiceInput}
-              title={isListening ? "Hentikan mendengarkan suara" : "Bicara (Voice Input)"}
-              aria-label="Input suara"
-              className={`flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full transition-all active:scale-95 ${
-                isListening
-                  ? "bg-red-500 text-white animate-pulse shadow-md ring-2 ring-red-300"
-                  : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-black shadow-2xs"
-              }`}
+              onClick={() => setShowVoiceModal(true)}
+              title="Knowly Voice Assistant (Percakapan Suara Real-time)"
+              aria-label="Buka Voice Assistant Realtime"
+              className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 hover:bg-zinc-200 hover:text-black shadow-2xs transition-all active:scale-95 group"
             >
-              {isListening ? <MicOff className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <Mic className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+              <Mic className="h-3.5 w-3.5 sm:h-4 sm:w-4 transition-transform group-hover:scale-110" />
             </button>
 
             {/* Text-to-Speech (Audio Voice Output) Button */}
@@ -840,6 +787,12 @@ export function ChatPanel({
           onDocumentUploaded?.();
           setTimeout(() => setUploadBanner(null), 4500);
         }}
+      />
+
+      {/* OpenAI Realtime Voice Assistant Modal */}
+      <VoiceAssistantModal
+        isOpen={showVoiceModal}
+        onClose={() => setShowVoiceModal(false)}
       />
     </div>
   );

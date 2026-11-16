@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     app_base_url: str = "https://www.knowly-ai.my.id"
     password_reset_expire_minutes: int = 30
 
+    # OpenAI Realtime Voice
+    openai_api_key: str | None = None
+    openai_realtime_model: str = "gpt-4o-realtime-preview-2024-12-17"
+    openai_realtime_voice: str = "alloy"
+
     # Bots (Telegram & WhatsApp)
     telegram_bot_token: str | None = None
     whatsapp_token: str | None = None
