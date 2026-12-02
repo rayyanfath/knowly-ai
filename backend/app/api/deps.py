@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import Settings
 from app.core.errors import RateLimited, Unauthorized
 from app.core.rate_limit import SlidingWindowLimiter
+from app.core.security import API_KEY_PREFIX
 from app.domain import User
 from app.services.auth import AuthService
 from app.services.chat import ChatService
@@ -39,14 +40,42 @@ def current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     container: Container = Depends(get_container),
 ) -> User:
+    # 1. Dedicated X-API-Key header for server-to-server integrations
+    api_key_header = request.headers.get("x-api-key")
+    if api_key_header and api_key_header.strip():
+        return container.auth.authenticate_api_key(api_key_header)
+
+    # 2. Authorization: Bearer <token> (supports both JWT and knw_live_ API keys)
+    token: str | None = None
+    if creds is not None and creds.scheme.lower() == "bearer":
+        token = creds.credentials
+        if token.startswith(API_KEY_PREFIX):
+            return container.auth.authenticate_api_key(token)
+    elif "access_token" in request.cookies:
+        token = request.cookies.get("access_token")
+
+    if not token:
+        raise Unauthorized("Silakan masuk atau sertakan header X-API-Key untuk melanjutkan.")
+    return container.auth.authenticate(token)
+
+
+def current_jwt_user(
+    request: Request,
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    container: Container = Depends(get_container),
+) -> User:
+    """Requires an interactive JWT session (rejects API keys) for sensitive account/key management."""
+    if request.headers.get("x-api-key"):
+        raise Unauthorized("Kelola API key hanya dapat dilakukan dari sesi login pengguna.")
+
     token: str | None = None
     if creds is not None and creds.scheme.lower() == "bearer":
         token = creds.credentials
     elif "access_token" in request.cookies:
         token = request.cookies.get("access_token")
 
-    if not token:
-        raise Unauthorized("Silakan masuk untuk melanjutkan.")
+    if not token or token.startswith(API_KEY_PREFIX):
+        raise Unauthorized("Kelola API key memerlukan sesi login pengguna.")
     return container.auth.authenticate(token)
 
 

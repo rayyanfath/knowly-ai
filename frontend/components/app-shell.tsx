@@ -29,17 +29,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onTools = () => setShowTools(true);
+    const onEmbed = () => setShowEmbed(true);
     const onHelp = () => setShowHelp(true);
     const onProfile = () => setShowProfile(true);
     const onLogout = () => setShowLogoutConfirm(true);
 
     window.addEventListener("knowly:open-tools", onTools);
+    window.addEventListener("knowly:open-embed", onEmbed);
     window.addEventListener("knowly:open-help", onHelp);
     window.addEventListener("knowly:open-profile", onProfile);
     window.addEventListener("knowly:open-logout", onLogout);
 
     return () => {
       window.removeEventListener("knowly:open-tools", onTools);
+      window.removeEventListener("knowly:open-embed", onEmbed);
       window.removeEventListener("knowly:open-help", onHelp);
       window.removeEventListener("knowly:open-profile", onProfile);
       window.removeEventListener("knowly:open-logout", onLogout);
@@ -91,6 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         isOpen={showProfile}
         onClose={() => setShowProfile(false)}
         onOpenSettings={() => setShowSettings(true)}
+        onOpenApiKeys={() => setShowEmbed(true)}
         onOpenLogout={() => setShowLogoutConfirm(true)}
       />
       <LogoutConfirmModal

@@ -15,6 +15,8 @@ import {
   upgradeSubscriptionSchema,
   invoiceSchema,
   usageStatsSchema,
+  apiKeyItemSchema,
+  createApiKeyResponseSchema,
   type DocumentStatus,
 } from "./schemas";
 
@@ -275,4 +277,19 @@ export const api = {
       method: "POST",
       json: { tier, billing_cycle: billingCycle },
     }),
+
+  // API Keys (server-to-server integrations)
+  listApiKeys: (signal?: AbortSignal) =>
+    request("/api-keys", z.array(apiKeyItemSchema), { signal }),
+  createApiKey: (name: string, expiresInDays?: number | null) =>
+    request("/api-keys", createApiKeyResponseSchema, {
+      method: "POST",
+      json: {
+        name,
+        ...(expiresInDays ? { expires_in_days: expiresInDays } : {}),
+      },
+    }),
+  async revokeApiKey(id: string): Promise<void> {
+    await send(`/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
 };

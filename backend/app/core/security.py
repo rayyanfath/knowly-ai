@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import os
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -100,3 +101,23 @@ def decode_password_reset_token(token: str, secret: str) -> tuple[uuid.UUID, int
         return uuid.UUID(payload["sub"]), int(payload["tv"])
     except (jwt.PyJWTError, KeyError, ValueError, TypeError) as exc:
         raise Unauthorized("Tautan reset kata sandi tidak valid atau sudah kedaluwarsa.") from exc
+
+
+API_KEY_PREFIX = "knw_live_"
+
+
+def hash_api_key(raw_key: str) -> str:
+    """Returns hex SHA-256 digest of a raw API key. Plaintext keys are never stored."""
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def generate_api_key() -> tuple[str, str, str]:
+    """Generates a new API key. Returns (raw_key, key_prefix, key_hash)."""
+    token = secrets.token_urlsafe(32)
+    raw_key = f"{API_KEY_PREFIX}{token}"
+    key_prefix = raw_key[:16]
+    return raw_key, key_prefix, hash_api_key(raw_key)
+
+
+def is_api_key_format(token: str) -> bool:
+    return token.startswith(API_KEY_PREFIX) and len(token) >= len(API_KEY_PREFIX) + 20

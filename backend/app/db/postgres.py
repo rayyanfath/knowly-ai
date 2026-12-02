@@ -16,6 +16,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from app.domain import (
+    ApiKey,
     ChatMessage,
     ChatSession,
     ChunkDraft,
@@ -35,6 +36,10 @@ _USER_COLS = (
 _DOC_COLS = (
     "id, user_id, filename, storage_key, status, size_bytes, page_count, chunk_count, "
     "error_message, embedding_model, created_at, updated_at"
+)
+
+_API_KEY_COLS = (
+    "id, user_id, name, key_prefix, key_hash, last_used_at, expires_at, revoked_at, created_at"
 )
 
 
@@ -89,6 +94,20 @@ def _session(r: dict[str, Any]) -> ChatSession:
 
 def _message(r: dict[str, Any]) -> ChatMessage:
     return ChatMessage(r["id"], r["session_id"], r["role"], r["content"], r["citations"], r["created_at"])
+
+
+def _api_key(r: dict[str, Any]) -> ApiKey:
+    return ApiKey(
+        id=r["id"],
+        user_id=r["user_id"],
+        name=r["name"],
+        key_prefix=r["key_prefix"],
+        key_hash=r["key_hash"],
+        last_used_at=r["last_used_at"],
+        expires_at=r["expires_at"],
+        revoked_at=r["revoked_at"],
+        created_at=r["created_at"],
+    )
 
 
 class PostgresRepository:
@@ -562,3 +581,62 @@ class PostgresRepository:
                 (session_id, user_id, limit),
             ).fetchall()
         return [_message(r) for r in reversed(rows)]
+
+    # ---- api keys ----
+    def create_api_key(
+        self,
+        user_id: uuid.UUID,
+        name: str,
+        key_prefix: str,
+        key_hash: str,
+        expires_at: datetime | None = None,
+    ) -> ApiKey:
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                f"INSERT INTO api_keys (user_id, name, key_prefix, key_hash, expires_at) "
+                f"VALUES (%s, %s, %s, %s, %s) RETURNING {_API_KEY_COLS}",
+                (user_id, name, key_prefix, key_hash, expires_at),
+            ).fetchone()
+        assert row is not None
+        return _api_key(row)
+
+    def list_api_keys(self, user_id: uuid.UUID) -> list[ApiKey]:
+        with self._pool.connection() as conn:
+            rows = conn.execute(
+                f"SELECT {_API_KEY_COLS} FROM api_keys WHERE user_id = %s ORDER BY created_at DESC",
+                (user_id,),
+            ).fetchall()
+        return [_api_key(r) for r in rows]
+
+    def count_active_api_keys(self, user_id: uuid.UUID) -> int:
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                "SELECT count(*) AS n FROM api_keys "
+                "WHERE user_id = %s AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())",
+                (user_id,),
+            ).fetchone()
+        return int(row["n"]) if row else 0
+
+    def get_api_key_by_hash(self, key_hash: str) -> ApiKey | None:
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                f"SELECT {_API_KEY_COLS} FROM api_keys WHERE key_hash = %s",
+                (key_hash,),
+            ).fetchone()
+        return _api_key(row) if row else None
+
+    def touch_api_key(self, key_id: uuid.UUID) -> None:
+        with self._pool.connection() as conn:
+            conn.execute(
+                "UPDATE api_keys SET last_used_at = now() WHERE id = %s",
+                (key_id,),
+            )
+
+    def revoke_api_key(self, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey | None:
+        with self._pool.connection() as conn:
+            row = conn.execute(
+                f"UPDATE api_keys SET revoked_at = now() "
+                f"WHERE id = %s AND user_id = %s AND revoked_at IS NULL RETURNING {_API_KEY_COLS}",
+                (key_id, user_id),
+            ).fetchone()
+        return _api_key(row) if row else None

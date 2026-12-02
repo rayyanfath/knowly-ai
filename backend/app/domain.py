@@ -121,3 +121,16 @@ class ChatMessage:
     content: str
     citations: list[dict[str, Any]] = field(default_factory=list)
     created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class ApiKey:
+    id: uuid.UUID
+    user_id: uuid.UUID
+    name: str
+    key_prefix: str
+    key_hash: str
+    last_used_at: datetime | None
+    expires_at: datetime | None
+    revoked_at: datetime | None
+    created_at: datetime

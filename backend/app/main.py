@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import auth, bots, chat, documents, search, subscription, voice
+from app.api import api_keys, auth, bots, chat, documents, search, subscription, voice
 from app.api.deps import Container
 from app.core.config import Settings, load_settings
 from app.core.errors import AppError
@@ -110,7 +110,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         allow_origins=settings.cors_origin_list,
         allow_credentials=False,  # bearer tokens in headers, no cookies
         allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key"],
     )
 
     @app.middleware("http")
@@ -157,7 +157,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         logger.error("unhandled_exception", extra={"ctx": {"exc_type": type(exc).__name__}})
         return _error(500, "internal_error", "Terjadi kesalahan pada server.")
 
-    for router in (auth.router, documents.router, chat.router, search.router, subscription.router, bots.router, voice.router):
+    for router in (api_keys.router, auth.router, documents.router, chat.router, search.router, subscription.router, bots.router, voice.router):
         app.include_router(router, prefix="/api/v1")
 
     @app.get("/", tags=["root"])

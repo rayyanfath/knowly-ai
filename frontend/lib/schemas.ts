@@ -128,3 +128,24 @@ export const errorBodySchema = z.object({
 export const messageResponseSchema = z.object({
   message: z.string(),
 });
+
+export const apiKeyItemSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  key_prefix: z.string(),
+  last_used_at: z.string().nullable().optional(),
+  expires_at: z.string().nullable().optional(),
+  revoked_at: z.string().nullable().optional(),
+  created_at: z.string(),
+});
+export type ApiKeyItem = z.infer<typeof apiKeyItemSchema>;
+
+export const createApiKeyResponseSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  key_prefix: z.string(),
+  api_key: z.string(),
+  expires_at: z.string().nullable().optional(),
+  created_at: z.string(),
+});
+export type CreateApiKeyResult = z.infer<typeof createApiKeyResponseSchema>;

@@ -229,3 +229,36 @@ class ErrorBody(BaseModel):
 
 class ErrorResponse(BaseModel):
     error: ErrorBody
+
+
+# ---- api keys ----
+class CreateApiKeyRequest(_In):
+    name: str = Field(min_length=1, max_length=80)
+    expires_in_days: int | None = Field(default=None, ge=1, le=365)
+
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Nama API key tidak boleh kosong.")
+        return v
+
+
+class ApiKeyResponse(_Out):
+    id: uuid.UUID
+    name: str
+    key_prefix: str
+    last_used_at: datetime | None = None
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+    created_at: datetime
+
+
+class CreateApiKeyResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    key_prefix: str
+    api_key: str
+    expires_at: datetime | None = None
+    created_at: datetime

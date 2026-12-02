@@ -1,20 +1,26 @@
 from __future__ import annotations
 
+import hmac
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from app.core.email import send_password_reset_email
-from app.core.errors import Conflict, Unauthorized, ValidationFailed
+from app.core.errors import Conflict, NotFound, Unauthorized, ValidationFailed
 from app.core.security import (
     DUMMY_HASH,
     create_access_token,
     create_password_reset_token,
     decode_access_token,
     decode_password_reset_token,
+    generate_api_key,
+    hash_api_key,
     hash_password,
+    is_api_key_format,
     verify_password,
 )
-from app.domain import User
+from app.domain import ApiKey, User
 from app.services.repository import DuplicateEmail, Repository
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -263,3 +269,62 @@ class AuthService:
         if user is None or user.token_version != token_version:
             raise Unauthorized("Tautan reset kata sandi tidak valid atau sudah kedaluwarsa.")
         self._repo.update_password(user.id, hash_password(new_password))
+
+    # ---- api keys ----
+    MAX_ACTIVE_API_KEYS = 20
+
+    def create_api_key(
+        self,
+        user_id: uuid.UUID,
+        name: str,
+        expires_in_days: int | None = None,
+    ) -> tuple[ApiKey, str]:
+        clean_name = name.strip()
+        if not (1 <= len(clean_name) <= 80):
+            raise ValidationFailed("Nama API key harus 1–80 karakter.")
+        if self._repo.count_active_api_keys(user_id) >= self.MAX_ACTIVE_API_KEYS:
+            raise Conflict(
+                f"Batas maksimum {self.MAX_ACTIVE_API_KEYS} API key aktif tercapai. Cabut key lama terlebih dahulu."
+            )
+        expires_at: datetime | None = None
+        if expires_in_days is not None:
+            if not (1 <= expires_in_days <= 365):
+                raise ValidationFailed("Masa berlaku API key harus antara 1 sampai 365 hari.")
+            expires_at = datetime.now(timezone.utc) + timedelta(days=expires_in_days)
+
+        raw_key, key_prefix, key_hash = generate_api_key()
+        record = self._repo.create_api_key(
+            user_id=user_id,
+            name=clean_name,
+            key_prefix=key_prefix,
+            key_hash=key_hash,
+            expires_at=expires_at,
+        )
+        return record, raw_key
+
+    def list_api_keys(self, user_id: uuid.UUID) -> list[ApiKey]:
+        return self._repo.list_api_keys(user_id)
+
+    def revoke_api_key(self, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey:
+        revoked = self._repo.revoke_api_key(user_id, key_id)
+        if revoked is None:
+            raise NotFound("API key tidak ditemukan atau sudah dicabut.")
+        return revoked
+
+    def authenticate_api_key(self, raw_key: str) -> User:
+        key = raw_key.strip()
+        if not is_api_key_format(key):
+            raise Unauthorized("Format API key tidak valid.")
+        computed_hash = hash_api_key(key)
+        record = self._repo.get_api_key_by_hash(computed_hash)
+        if record is None or not hmac.compare_digest(record.key_hash, computed_hash):
+            raise Unauthorized("API key tidak valid atau sudah dicabut.")
+        if record.revoked_at is not None:
+            raise Unauthorized("API key sudah dicabut.")
+        if record.expires_at is not None and record.expires_at <= datetime.now(timezone.utc):
+            raise Unauthorized("API key sudah kedaluwarsa.")
+        user = self._repo.get_user(record.user_id)
+        if user is None:
+            raise Unauthorized("Akun pemilik API key tidak ditemukan.")
+        self._repo.touch_api_key(record.id)
+        return user

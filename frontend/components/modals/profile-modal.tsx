@@ -7,6 +7,7 @@ import {
   Copy,
   Crown,
   FileText,
+  Key,
   LogOut,
   MessageSquare,
   Settings,
@@ -23,6 +24,7 @@ interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenSettings?: () => void;
+  onOpenApiKeys?: () => void;
   onOpenLogout?: () => void;
 }
 
@@ -30,6 +32,7 @@ export function ProfileModal({
   isOpen,
   onClose,
   onOpenSettings,
+  onOpenApiKeys,
   onOpenLogout,
 }: ProfileModalProps) {
   const { user } = useRequireAuth();
@@ -277,6 +280,35 @@ export function ProfileModal({
                 </div>
               </button>
             </div>
+
+            {/* 3b. Developer API Keys shortcut */}
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onOpenApiKeys) {
+                  onOpenApiKeys();
+                } else {
+                  window.dispatchEvent(new Event("knowly:open-embed"));
+                }
+              }}
+              className="group flex w-full items-center justify-between rounded-[18px] border border-[#E9E9EC] bg-white px-4 py-3.5 text-left transition hover:border-[#111113] hover:shadow-xs active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 border border-amber-200/70">
+                  <Key className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#111113]">
+                    Developer API Keys
+                  </p>
+                  <p className="text-xs text-[#6B6B73] truncate">
+                    Buat & kelola API key (<code className="font-mono">knw_live_...</code>) untuk integrasi
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 text-[#6B6B73] transition-transform group-hover:translate-x-0.5" />
+            </button>
 
             {/* 4. Bagian Lipat <details> "Detail akun & status sistem" (tertutup default) */}
             <details className="group rounded-[18px] border border-[#E9E9EC] bg-[#FAFAFA] p-4 [&_summary::-webkit-details-marker]:none">

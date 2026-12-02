@@ -31,7 +31,7 @@ export default function ApiDocsPage() {
   };
 
   const PROD_API_BASE =
-    process.env.NEXT_PUBLIC_API_URL || "https://knowly-ai-backend-production.up.railway.app/api/v1";
+    process.env.NEXT_PUBLIC_API_URL || "https://knowly-ai-backend-production-2467.up.railway.app/api/v1";
   const SWAGGER_DOCS_URL = PROD_API_BASE.replace(/\/api\/v1\/?$/, "") + "/docs";
 
   return (
@@ -131,16 +131,50 @@ export default function ApiDocsPage() {
               <Key className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-xl font-bold tracking-tight text-zinc-950">1. Autentikasi & Akun</h2>
-              <p className="text-xs text-zinc-500">Mekanisme autentikasi menggunakan JSON Web Token (Bearer JWT).</p>
+              <h2 className="text-xl font-bold tracking-tight text-zinc-950">1. Autentikasi, API Keys & Akun</h2>
+              <p className="text-xs text-zinc-500">Mendukung API Key permanen (server-to-server) dan Bearer JWT Token.</p>
             </div>
           </div>
 
           <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
-            Kecuali endpoint pendaftaran dan login, seluruh request privat mewajibkan header <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 font-mono">Authorization: Bearer &lt;access_token&gt;</code>.
+            Untuk integrasi server-to-server (seperti backend aplikasi eksternal), sangat disarankan menggunakan{" "}
+            <code className="bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-amber-900 font-mono font-semibold">X-API-Key: knw_live_...</code>{" "}
+            (atau <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 font-mono">Authorization: Bearer knw_live_...</code>).
+            Untuk sesi browser interaktif, gunakan <code className="bg-zinc-100 px-1.5 py-0.5 rounded text-zinc-800 font-mono">Authorization: Bearer &lt;access_token&gt;</code>.
           </p>
 
           <div className="space-y-4">
+            {/* API Keys Management Endpoints */}
+            <div className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/30 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 font-mono">POST</span>
+                <code className="text-xs font-bold text-zinc-900 font-mono">/api-keys</code>
+                <span className="rounded bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800 font-mono">GET</span>
+                <code className="text-xs font-bold text-zinc-900 font-mono">/api-keys</code>
+                <span className="rounded bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-800 font-mono">DELETE</span>
+                <code className="text-xs font-bold text-zinc-900 font-mono">/api-keys/&#123;id&#125;</code>
+                <span className="text-xs text-amber-800 font-semibold ml-auto">Direkomendasikan untuk Integrasi</span>
+              </div>
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Buat, lihat, dan cabut API key (<code className="font-mono">knw_live_...</code>) dari menu <strong>Profil → Developer API Keys</strong> atau menggunakan JWT sesi login. API key disimpan sebagai hash SHA-256 dan hanya ditampilkan penuh satu kali saat dibuat.
+              </p>
+              <div className="relative rounded-lg bg-zinc-950 p-3 font-mono text-xs text-zinc-200">
+                <button
+                  onClick={() =>
+                    copyCode(
+                      "curl-apikey",
+                      `curl -X GET "${PROD_API_BASE}/documents" \\\n  -H "X-API-Key: knw_live_YOUR_API_KEY"`
+                    )
+                  }
+                  className="absolute right-3 top-3 rounded bg-zinc-800 p-1.5 text-zinc-300 hover:text-white"
+                  title="Salin cURL"
+                >
+                  {copiedId === "curl-apikey" ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                </button>
+                <pre className="overflow-x-auto">{`curl -X GET "${PROD_API_BASE}/documents" \\
+  -H "X-API-Key: knw_live_YOUR_API_KEY"`}</pre>
+              </div>
+            </div>
             {/* Login Endpoint */}
             <div className="space-y-2 rounded-xl border border-zinc-100 bg-[#fbfcfd] p-4">
               <div className="flex items-center gap-2">

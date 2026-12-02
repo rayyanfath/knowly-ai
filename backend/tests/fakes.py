@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.domain import (
+    ApiKey,
     ChatMessage,
     ChatSession,
     ChunkDraft,
@@ -32,6 +33,7 @@ class InMemoryRepository:
         self.chunks: dict[uuid.UUID, tuple[uuid.UUID, uuid.UUID, ChunkDraft, list[float]]] = {}
         self.sessions: dict[uuid.UUID, ChatSession] = {}
         self.messages: list[ChatMessage] = []
+        self.api_keys: dict[uuid.UUID, ApiKey] = {}
 
     # users
     def create_user(self, email: str, password_hash: str) -> User:
@@ -172,6 +174,64 @@ class InMemoryRepository:
         if self.get_session(user_id, session_id) is None:
             return []
         return [m for m in self.messages if m.session_id == session_id][-limit:]
+
+    # api keys
+    def create_api_key(
+        self,
+        user_id: uuid.UUID,
+        name: str,
+        key_prefix: str,
+        key_hash: str,
+        expires_at: datetime | None = None,
+    ) -> ApiKey:
+        record = ApiKey(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            name=name,
+            key_prefix=key_prefix,
+            key_hash=key_hash,
+            last_used_at=None,
+            expires_at=expires_at,
+            revoked_at=None,
+            created_at=_now(),
+        )
+        self.api_keys[record.id] = record
+        return record
+
+    def list_api_keys(self, user_id: uuid.UUID) -> list[ApiKey]:
+        items = [k for k in self.api_keys.values() if k.user_id == user_id]
+        items.sort(key=lambda k: k.created_at, reverse=True)
+        return items
+
+    def count_active_api_keys(self, user_id: uuid.UUID) -> int:
+        now = _now()
+        return sum(
+            1
+            for k in self.api_keys.values()
+            if k.user_id == user_id
+            and k.revoked_at is None
+            and (k.expires_at is None or k.expires_at > now)
+        )
+
+    def get_api_key_by_hash(self, key_hash: str) -> ApiKey | None:
+        return next((k for k in self.api_keys.values() if k.key_hash == key_hash), None)
+
+    def touch_api_key(self, key_id: uuid.UUID) -> None:
+        k = self.api_keys.get(key_id)
+        if k:
+            self.api_keys[key_id] = ApiKey(
+                k.id, k.user_id, k.name, k.key_prefix, k.key_hash, _now(), k.expires_at, k.revoked_at, k.created_at
+            )
+
+    def revoke_api_key(self, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey | None:
+        k = self.api_keys.get(key_id)
+        if k is None or k.user_id != user_id or k.revoked_at is not None:
+            return None
+        revoked = ApiKey(
+            k.id, k.user_id, k.name, k.key_prefix, k.key_hash, k.last_used_at, k.expires_at, _now(), k.created_at
+        )
+        self.api_keys[key_id] = revoked
+        return revoked
 
 
 class InMemoryStorage:

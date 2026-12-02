@@ -4,10 +4,11 @@ so ownership is enforced at the data layer and not only in route handlers."""
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from app.domain import (
+    ApiKey,
     ChatMessage,
     ChatSession,
     ChunkDraft,
@@ -111,6 +112,21 @@ class Repository(Protocol):
         self, user_id: uuid.UUID, session_id: uuid.UUID, limit: int
     ) -> list[ChatMessage]:
         """The last `limit` messages, returned oldest first."""
+
+    # api keys
+    def create_api_key(
+        self,
+        user_id: uuid.UUID,
+        name: str,
+        key_prefix: str,
+        key_hash: str,
+        expires_at: datetime | None = None,
+    ) -> ApiKey: ...
+    def list_api_keys(self, user_id: uuid.UUID) -> list[ApiKey]: ...
+    def count_active_api_keys(self, user_id: uuid.UUID) -> int: ...
+    def get_api_key_by_hash(self, key_hash: str) -> ApiKey | None: ...
+    def touch_api_key(self, key_id: uuid.UUID) -> None: ...
+    def revoke_api_key(self, user_id: uuid.UUID, key_id: uuid.UUID) -> ApiKey | None: ...
 
 
 class DuplicateEmail(Exception):
