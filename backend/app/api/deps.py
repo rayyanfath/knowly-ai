@@ -11,6 +11,7 @@ from app.core.errors import RateLimited, Unauthorized
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security import API_KEY_PREFIX
 from app.domain import User
+from app.services.alerts import AlertService
 from app.services.auth import AuthService
 from app.services.chat import ChatService
 from app.services.documents import DocumentService
@@ -26,6 +27,7 @@ class Container:
     search: SearchService
     limiter: SlidingWindowLimiter
     repo: object  # exposes ping() / close()
+    alerts: AlertService | None = None
 
 
 def get_container(request: Request) -> Container:

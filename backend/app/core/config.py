@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     app_base_url: str = "https://www.knowly-ai.my.id"
     password_reset_expire_minutes: int = 30
 
+    # Operational Email Alerts (sent via Resend; never exposed in web UI)
+    alert_email_to: str | None = None
+    alert_cooldown_seconds: int = Field(900, ge=10)
+    alert_enabled: bool = True
+
     # OpenAI Realtime Voice
     openai_api_key: str | None = None
     openai_realtime_model: str = "gpt-4o-mini-realtime-preview"
@@ -103,6 +108,12 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def alert_email_list(self) -> list[str]:
+        if not self.alert_email_to:
+            return []
+        return [e.strip() for e in self.alert_email_to.split(",") if e.strip()]
 
     def rag_config(self) -> RagConfig:
         return RagConfig(

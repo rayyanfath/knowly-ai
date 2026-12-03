@@ -10,6 +10,7 @@ from app.rag.chunking import chunk_pages
 from app.rag.embeddings import Embedder
 from app.rag.extraction import PdfExtractor, sanitize_filename, validate_document_bytes, validate_pdf_bytes
 from app.rag.types import EmbeddingError, ExtractionError, RagConfig
+from app.services.alerts import AlertService
 from app.services.repository import Repository
 from app.services.storage import FileStorage
 
@@ -27,12 +28,14 @@ class DocumentService:
         embedder: Embedder,
         extractor: PdfExtractor,
         config: RagConfig,
+        alerts: AlertService | None = None,
     ) -> None:
         self._repo = repo
         self._storage = storage
         self._embedder = embedder
         self._extractor = extractor
         self._cfg = config
+        self._alerts = alerts
 
     def upload(self, user_id: uuid.UUID, filename: str | None, data: bytes) -> Document:
         """Validates and stores the file; processing happens later in ingest()."""
@@ -87,6 +90,17 @@ class DocumentService:
                 extra={"ctx": {"document_id": str(doc.id), "exc_type": type(exc).__name__}},
             )
             self._repo.mark_document_failed(doc.id, GENERIC_FAILURE)
+            if self._alerts is not None:
+                self._alerts.notify(
+                    category="ingestion_error",
+                    severity="WARNING",
+                    title=f"Gagal Memproses Dokumen ({type(exc).__name__})",
+                    summary="Terjadi error sistem tak terduga saat ekstraksi atau embedding dokumen.",
+                    dedup_key=type(exc).__name__,
+                    error_type=type(exc).__name__,
+                    details=str(exc),
+                    extra={"Document ID": str(doc.id)},
+                )
 
     def get(self, user_id: uuid.UUID, document_id: uuid.UUID) -> Document:
         return self._require(user_id, document_id)

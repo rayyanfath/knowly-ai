@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import json
 import logging
@@ -200,12 +201,14 @@ class LLMLoadBalancer:
         endpoints: list[LLMEndpoint],
         strategy: str = "failover",  # "failover" or "round_robin"
         cooldown_seconds: float = 30.0,
+        on_endpoint_failure: Callable[[str, str], None] | None = None,
     ) -> None:
         if not endpoints:
             raise ValueError("LLMLoadBalancer requires at least one LLMEndpoint.")
         self.endpoints = endpoints
         self.strategy = strategy
         self.cooldown_seconds = cooldown_seconds
+        self._on_endpoint_failure = on_endpoint_failure
         self._rr_index = 0
 
     def get_status(self) -> list[dict[str, Any]]:
@@ -276,6 +279,11 @@ class LLMLoadBalancer:
                     endpoint.name,
                     exc,
                 )
+                if self._on_endpoint_failure is not None:
+                    try:
+                        self._on_endpoint_failure(endpoint.name, str(exc))
+                    except Exception:
+                        pass
             except Exception as exc:
                 last_error = exc
                 endpoint.record_failure(self.cooldown_seconds)
@@ -284,6 +292,11 @@ class LLMLoadBalancer:
                     endpoint.name,
                     exc,
                 )
+                if self._on_endpoint_failure is not None:
+                    try:
+                        self._on_endpoint_failure(endpoint.name, f"{type(exc).__name__}: {exc}")
+                    except Exception:
+                        pass
 
         raise LLMError(f"All LLM endpoints failed. Last error: {last_error}")
 
@@ -317,6 +330,7 @@ def build_llm(
     fallback_model: str | None = None,
     strategy: str = "failover",
     cooldown_seconds: float = 30.0,
+    on_endpoint_failure: Callable[[str, str], None] | None = None,
 ) -> LLMClient:
     """Build an LLMClient (with Load Balancer and Failover capability)."""
     endpoints: list[LLMEndpoint] = []
@@ -404,4 +418,5 @@ def build_llm(
         endpoints=endpoints,
         strategy=strategy,
         cooldown_seconds=cooldown_seconds,
+        on_endpoint_failure=on_endpoint_failure,
     )
