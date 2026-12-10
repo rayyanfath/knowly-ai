@@ -31,7 +31,7 @@ export default function ApiDocsPage() {
   };
 
   const PROD_API_BASE =
-    process.env.NEXT_PUBLIC_API_URL || "https://knowly-ai-backend-production-2467.up.railway.app/api/v1";
+    process.env.NEXT_PUBLIC_API_URL || "https://knowly-ai-backend-production-37023c2f.up.railway.app/api/v1";
   const SWAGGER_DOCS_URL = PROD_API_BASE.replace(/\/api\/v1\/?$/, "") + "/docs";
 
   return (

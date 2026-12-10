@@ -202,7 +202,7 @@ function buildResponseFooter(): string {
 
 // 3. AI Query Responder
 async function queryAI(prompt: string): Promise<string> {
-  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
+  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-d11339fb.up.railway.app/v1";
   const apiKey = process.env.LLM_API_KEY || "";
   if (!apiKey) {
     return `Berdasarkan analisis Knowly AI terkait "${prompt}", poin-poin utama telah diverifikasi secara logis dan terstruktur.\n\n${buildResponseFooter()}`;

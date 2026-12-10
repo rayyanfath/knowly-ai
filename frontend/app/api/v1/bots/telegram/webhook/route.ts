@@ -492,7 +492,7 @@ async function queryMultiModelEnsemble(params: {
   documentContext?: { name: string; text: string };
 }): Promise<{ text: string; modelUsed: string }> {
   const { prompt, modelKey, documentContext } = params;
-  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
+  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-d11339fb.up.railway.app/v1";
   const apiKey = process.env.LLM_API_KEY || "";
 
   // Build candidate models order based on user selection
@@ -708,7 +708,7 @@ Jawablah secara cerdas, mendalam, jelas, berbobot, terstruktur rapi. Jika menuli
   }
 
   // 2. Secondary Vision Engine: 9router
-  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
+  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-d11339fb.up.railway.app/v1";
   const apiKey = process.env.LLM_API_KEY || "";
   const fallbackModels = ["claude-combobasah", "ag/gemini-3.8-flash"];
 

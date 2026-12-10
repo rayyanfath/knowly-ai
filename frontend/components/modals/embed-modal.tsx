@@ -23,7 +23,7 @@ interface EmbedModalProps {
 
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://knowly-ai-backend-production-2467.up.railway.app/api/v1"
+  "https://knowly-ai-backend-production-37023c2f.up.railway.app/api/v1"
 ).replace(/\/$/, "");
 
 function formatShortDate(iso?: string | null): string {

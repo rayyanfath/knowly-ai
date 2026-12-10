@@ -150,7 +150,7 @@ async function askAIReasoningEngine(params: {
 }): Promise<{ answer: string; citation: string } | null> {
   const { question, pageTitle, pageUrl, pageContent } = params;
 
-  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-9216.up.railway.app/v1";
+  const baseUrl = process.env.LLM_BASE_URL || "https://9router-production-d11339fb.up.railway.app/v1";
   const apiKey = process.env.LLM_API_KEY || "";
   if (!apiKey) {
     return null;
